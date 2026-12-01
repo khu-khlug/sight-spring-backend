@@ -32,6 +32,9 @@ logging:
 app:
   url: ${APP_URL:https://app.khlug.org}
 
+github:
+  api-token: ${GITHUB_API_TOKEN:}
+
 solapi:
   api-key: ${SOLAPI_API_KEY:}
   api-secret: ${SOLAPI_API_SECRET:}

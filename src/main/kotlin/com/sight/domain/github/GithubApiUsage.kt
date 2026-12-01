@@ -60,7 +60,7 @@ class GithubApiUsage(
     ) {
         require(count in 1..HOURLY_LIMIT) { "예약 횟수는 1 이상 시간당 한도 이하여야 합니다." }
         require(!at.isBefore(countStartAt)) { "사용량 집계 시작 전에는 예약할 수 없습니다." }
-        if (!at.isBefore(countStartAt.plus(Duration.ofHours(1)))) resetCount(at)
+        if (!at.isBefore(countStartAt.plus(Duration.ofHours(1))) && pendingCount == 0) resetCount(at)
         require(count <= remainingCount) { "GitHub API 개인 할당량이 부족합니다." }
         pendingCount += count
     }

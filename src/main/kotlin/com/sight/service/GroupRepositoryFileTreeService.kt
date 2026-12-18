@@ -1,21 +1,16 @@
 package com.sight.service
 
 import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.sight.core.exception.BadGatewayException
 import com.sight.core.exception.BadRequestException
-import com.sight.core.exception.InternalServerErrorException
 import com.sight.core.exception.NotFoundException
 import com.sight.domain.github.GithubCacheType
 import com.sight.repository.GithubCacheRepository
 import com.sight.repository.GroupRepository
 import org.springframework.stereotype.Service
 import org.springframework.web.util.UriComponentsBuilder
-import java.net.URI
-import java.net.URISyntaxException
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.Locale
 
@@ -25,6 +20,8 @@ class GroupRepositoryFileTreeService(
     private val githubCacheRepository: GithubCacheRepository,
     private val githubCacheStore: GithubCacheStore,
     private val githubApiFetcher: GithubApiFetcher,
+    private val githubRepositorySupport: GithubRepositorySupport,
+    private val githubCommitCacheSupport: GithubCommitCacheSupport,
     private val objectMapper: ObjectMapper,
 ) {
     fun getFileTree(
@@ -48,7 +45,7 @@ class GroupRepositoryFileTreeService(
         if (!group.hasRepositoryUrl(repositoryUrl)) {
             throw BadRequestException("그룹에 등록된 저장소가 아닙니다.")
         }
-        val repository = parseGithubRepository(repositoryUrl)
+        val repository = githubRepositorySupport.parse(repositoryUrl)
         val repositoryKey = "${repository.owner}/${repository.name}".lowercase(Locale.ROOT)
         if (refresh) githubApiFetcher.checkRefreshLimit(repositoryKey)
 
@@ -75,15 +72,15 @@ class GroupRepositoryFileTreeService(
 
     private fun getBranchHead(
         memberId: Long,
-        repository: GithubRepository,
+        repository: GithubRepositorySupport.GithubRepository,
         repositoryKey: String,
         branch: String,
         refresh: Boolean,
     ): BranchHead {
-        val key = cacheId("commits", repositoryKey, branch)
+        val key = githubRepositorySupport.cacheId("commits", repositoryKey, branch)
         val cached = githubCacheRepository.findById(key).orElse(null)
         if (cached != null && !refresh && !cached.isExpired(Instant.now())) {
-            return decodeCommitPages(cached.content).firstOrNull()?.commits?.firstOrNull()?.let {
+            return githubCommitCacheSupport.decode(cached.content).firstOrNull()?.commits?.firstOrNull()?.let {
                 BranchHead(it.sha, it.treeSha)
             } ?: throw NotFoundException("브랜치를 찾을 수 없습니다.")
         }
@@ -101,7 +98,7 @@ class GroupRepositoryFileTreeService(
         if (response.statusCode == 304) {
             if (cached == null) throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
             githubCacheStore.confirmUnchanged(key)
-            return decodeCommitPages(cached.content).firstOrNull()?.commits?.firstOrNull()?.let {
+            return githubCommitCacheSupport.decode(cached.content).firstOrNull()?.commits?.firstOrNull()?.let {
                 BranchHead(it.sha, it.treeSha)
             } ?: throw NotFoundException("브랜치를 찾을 수 없습니다.")
         }
@@ -111,12 +108,12 @@ class GroupRepositoryFileTreeService(
         if (response.statusCode !in 200..299) throw BadGatewayException("GitHub 브랜치 커밋 조회에 실패했습니다.")
 
         val page =
-            parseCommitPage(
+            githubCommitCacheSupport.parsePage(
                 response.body ?: throw BadGatewayException("GitHub 응답이 비어 있습니다."),
                 response.hasNextPage,
             )
         val headSha = page.commits.firstOrNull()?.sha ?: throw NotFoundException("브랜치를 찾을 수 없습니다.")
-        val previousPages = cached?.let { decodeCommitPages(it.content) }.orEmpty()
+        val previousPages = cached?.let { githubCommitCacheSupport.decode(it.content) }.orEmpty()
         val sameHistory = previousPages.firstOrNull()?.commits?.firstOrNull()?.sha == headSha
         val pages =
             if (sameHistory) {
@@ -130,7 +127,7 @@ class GroupRepositoryFileTreeService(
             id = key,
             type = GithubCacheType.COMMITS,
             requestUrl = requestUrl,
-            content = serialize(pages),
+            content = githubCommitCacheSupport.serialize(pages),
             etag = response.etag,
         )
         val headTreeSha = page.commits.first().treeSha
@@ -139,12 +136,12 @@ class GroupRepositoryFileTreeService(
 
     private fun getCachedFileTree(
         memberId: Long,
-        repository: GithubRepository,
+        repository: GithubRepositorySupport.GithubRepository,
         repositoryKey: String,
         commitSha: String,
         rootTreeSha: String?,
     ): GroupRepositoryFileTreeResult {
-        val cacheId = cacheId("tree", repositoryKey, commitSha)
+        val cacheId = githubRepositorySupport.cacheId("tree", repositoryKey, commitSha)
         githubCacheRepository.findById(cacheId).orElse(null)?.let { cache ->
             return try {
                 objectMapper.readValue(cache.content, GroupRepositoryFileTreeResult::class.java)
@@ -204,7 +201,7 @@ class GroupRepositoryFileTreeService(
             id = cacheId,
             type = GithubCacheType.FILE_TREE,
             requestUrl = treeUrl,
-            content = serialize(result),
+            content = objectMapper.writeValueAsString(result),
             etag = null,
         )
         return result
@@ -212,7 +209,7 @@ class GroupRepositoryFileTreeService(
 
     private fun getCommitDetails(
         memberId: Long,
-        repository: GithubRepository,
+        repository: GithubRepositorySupport.GithubRepository,
         commitSha: String,
     ): CommitDetails {
         val url =
@@ -235,38 +232,8 @@ class GroupRepositoryFileTreeService(
         return CommitDetails(resolvedCommitSha, treeSha)
     }
 
-    private fun parseCommitPage(
-        body: com.fasterxml.jackson.databind.JsonNode,
-        hasNext: Boolean,
-    ): CommitPage {
-        if (!body.isArray) throw BadGatewayException("GitHub 커밋 응답이 올바르지 않습니다.")
-        val commits =
-            body.map { item ->
-                val sha = item.path("sha").asText()
-                val message = item.path("commit").path("message").asText()
-                val treeSha = item.path("commit").path("tree").path("sha").asText()
-                if (sha.isBlank() || treeSha.isBlank()) throw BadGatewayException("GitHub 커밋 응답이 올바르지 않습니다.")
-                CommitSummary(sha, message, treeSha)
-            }
-        return CommitPage(hasNext = hasNext, commits = commits)
-    }
-
-    private fun decodeCommitPages(content: String): List<CommitPage?> =
-        try {
-            objectMapper.readValue(content, object : TypeReference<List<CommitPage?>>() {})
-        } catch (exception: JsonProcessingException) {
-            throw BadGatewayException("저장된 GitHub 브랜치 캐시를 읽을 수 없습니다.")
-        }
-
-    private fun serialize(value: Any): String =
-        try {
-            objectMapper.writeValueAsString(value)
-        } catch (exception: JsonProcessingException) {
-            throw InternalServerErrorException("GitHub 응답을 캐시에 저장할 수 없습니다.")
-        }
-
     private fun rawFileUrl(
-        repository: GithubRepository,
+        repository: GithubRepositorySupport.GithubRepository,
         commitSha: String,
         path: String,
     ): String {
@@ -276,46 +243,6 @@ class GroupRepositoryFileTreeService(
     }
 
     private fun encodePathSegment(value: String): String = java.net.URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20")
-
-    private fun parseGithubRepository(repositoryUrl: String): GithubRepository {
-        val uri =
-            try {
-                URI(repositoryUrl)
-            } catch (exception: URISyntaxException) {
-                throw BadRequestException("저장소 URL이 올바르지 않습니다.")
-            }
-        if (
-            uri.scheme !in setOf("https", "http") ||
-            !uri.host.equals("github.com", ignoreCase = true) ||
-            uri.port !in setOf(-1, 80, 443) ||
-            uri.rawUserInfo != null ||
-            uri.rawQuery != null ||
-            uri.rawFragment != null
-        ) {
-            throw BadRequestException("GitHub 저장소 URL이 올바르지 않습니다.")
-        }
-        val segments = uri.rawPath.trim('/').split('/')
-        if (
-            segments.size != 2 ||
-            segments.any { it == "." || it == ".." || !REPOSITORY_PART_PATTERN.matches(it) }
-        ) {
-            throw BadRequestException("GitHub 저장소 URL이 올바르지 않습니다.")
-        }
-        val repo = segments[1].let { if (it.endsWith(".git", ignoreCase = true)) it.dropLast(4) else it }
-        if (repo.isBlank()) throw BadRequestException("GitHub 저장소 URL이 올바르지 않습니다.")
-        return GithubRepository(segments[0], repo)
-    }
-
-    private fun cacheId(vararg parts: String): String {
-        val value = parts.joinToString("\u0000")
-        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(StandardCharsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
-    private data class GithubRepository(
-        val owner: String,
-        val name: String,
-    )
 
     private data class BranchHead(
         val sha: String,
@@ -331,7 +258,6 @@ class GroupRepositoryFileTreeService(
         private const val API_ROOT = "https://api.github.com"
         private const val COMMITS_PER_PAGE = 30
         private val COMMIT_SHA_PATTERN = Regex("[0-9a-fA-F]{7,40}")
-        private val REPOSITORY_PART_PATTERN = Regex("[A-Za-z0-9_.-]+")
     }
 }
 
@@ -345,15 +271,4 @@ data class GroupRepositoryFileTreeEntry(
     val path: String,
     val type: String,
     val rawUrl: String?,
-)
-
-data class CommitSummary(
-    val sha: String,
-    val message: String,
-    val treeSha: String,
-)
-
-data class CommitPage(
-    val hasNext: Boolean,
-    val commits: List<CommitSummary>,
 )

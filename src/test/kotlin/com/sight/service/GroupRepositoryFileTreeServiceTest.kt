@@ -35,6 +35,8 @@ class GroupRepositoryFileTreeServiceTest {
     private val githubCacheRepository = mock<GithubCacheRepository>()
     private val githubCacheStore = mock<GithubCacheStore>()
     private val githubApiFetcher = mock<GithubApiFetcher>()
+    private val githubRepositorySupport = GithubRepositorySupport()
+    private val githubCommitCacheSupport = GithubCommitCacheSupport(objectMapper)
     private lateinit var service: GroupRepositoryFileTreeService
 
     @BeforeEach
@@ -45,6 +47,8 @@ class GroupRepositoryFileTreeServiceTest {
                 githubCacheRepository = githubCacheRepository,
                 githubCacheStore = githubCacheStore,
                 githubApiFetcher = githubApiFetcher,
+                githubRepositorySupport = githubRepositorySupport,
+                githubCommitCacheSupport = githubCommitCacheSupport,
                 objectMapper = objectMapper,
             )
     }

@@ -59,4 +59,19 @@ class GithubCacheStore(
                 ?: throw InternalServerErrorException("GitHub 캐시를 확인할 수 없습니다.")
         cache.confirmUnchanged(now)
     }
+
+    @Transactional
+    fun supplement(
+        id: String,
+        content: String,
+    ) {
+        val now = Instant.now()
+        githubFetchControlRepository.insertSingletonIfMissing(now)
+        githubFetchControlRepository.findByIdForUpdate(1)
+            ?: throw InternalServerErrorException("GitHub 캐시 저장 잠금을 얻을 수 없습니다.")
+        val cache =
+            githubCacheRepository.findByIdForUpdate(id)
+                ?: throw InternalServerErrorException("GitHub 캐시를 확인할 수 없습니다.")
+        cache.supplementContent(content, now)
+    }
 }

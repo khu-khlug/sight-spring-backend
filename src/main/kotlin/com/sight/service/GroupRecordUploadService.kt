@@ -29,9 +29,11 @@ class GroupRecordUploadService(
             propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
         }
 
+    // markUploadedIfExists가 false면 객체가 있어도 업로드 완료 표시를 남기지 않는다. 제출할 때 완료 표시를 남기는 카드 커버가 쓴다.
     fun scheduleUploadCheck(
         fileId: String,
         at: Instant,
+        markUploadedIfExists: Boolean = true,
     ) {
         check(
             TransactionSynchronizationManager.isActualTransactionActive() && TransactionSynchronizationManager.isSynchronizationActive(),
@@ -40,7 +42,7 @@ class GroupRecordUploadService(
         }
         // 예약 등록 실패는 발급을 롤백하고, 발급 롤백 시에는 메모리의 예약도 취소한다.
         val task =
-            checkNotNull(scheduler.schedule({ checkUpload(fileId) }, at)) {
+            checkNotNull(scheduler.schedule({ checkUpload(fileId, markUploadedIfExists) }, at)) {
                 "기록 첨부 업로드 확인을 예약할 수 없습니다."
             }
         TransactionSynchronizationManager.registerSynchronization(
@@ -52,7 +54,10 @@ class GroupRecordUploadService(
         )
     }
 
-    private fun checkUpload(fileId: String) {
+    private fun checkUpload(
+        fileId: String,
+        markUploadedIfExists: Boolean,
+    ) {
         try {
             transaction.executeWithoutResult {
                 val fileUpload = fileUploadRepository.findForUpdateById(fileId) ?: return@executeWithoutResult
@@ -67,7 +72,7 @@ class GroupRecordUploadService(
                         false
                     }
                 if (exists) {
-                    fileUpload.markUploaded()
+                    if (markUploadedIfExists) fileUpload.markUploaded()
                     return@executeWithoutResult
                 }
 

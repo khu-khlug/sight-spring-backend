@@ -49,7 +49,8 @@ class GroupCardCoverService(
         contentType: String,
         size: Long,
     ): UploadLinkResult {
-        getLockedEditableCard(groupId, cardId)
+        // 발급은 그룹·카드를 바꾸지 않으므로 잠그지 않는다. 그 사이 상태가 바뀌어도 커버 지정에서 잠근 뒤 다시 검증한다.
+        getEditableCard(groupId, cardId)
         // 맥OS 등에서 올라오는 풀어쓴 한글(NFD)을 합쳐 저장하고, 글자 수는 DB 컬럼과 같은 코드 포인트 기준으로 센다.
         val normalizedName = Normalizer.normalize(fileName, Normalizer.Form.NFC).trim()
         if (normalizedName.isEmpty() || normalizedName.codePointCount(0, normalizedName.length) > FILE_NAME_MAX_LENGTH) {
@@ -96,8 +97,7 @@ class GroupCardCoverService(
     ) {
         if (!FileUpload.isValidId(fileUploadId)) throw BadRequestException("파일 아이디 형식이 올바르지 않습니다.")
         val apiPath = GroupFilePaths.cardCoverUploadApiPath(groupId, cardId)
-        val group = groups.findById(groupId).orElseThrow { NotFoundException("그룹을 찾을 수 없습니다.") }
-        requireEditable(group, getCardInGroup(groupId, cardId))
+        getEditableCard(groupId, cardId)
         val upload = requireAvailable(uploads.findById(fileUploadId).orElse(null), memberId, apiPath)
         val isObjectUploaded = isObjectUploaded(upload.fileKey)
 
@@ -134,7 +134,8 @@ class GroupCardCoverService(
         val now = Instant.now()
         if (!card.removeCover(now, hasCover = reference != null)) return
         // 커버 해제와 업로드 기록의 삭제 표시를 한 트랜잭션에서 처리하며 R2 객체는 커밋 후 지운다.
-        fileReferences.deleteSingleFileReferenceByReferrer(FileReferenceType.GROUP_CARD_COVER, card.id.toString())
+        val cover = requireNotNull(reference)
+        fileReferences.deleteFileReference(cover.id, cover.referenceType, cover.referrerId)
         group.resumeByActivity()
         group.recordActivity(now)
         logs.createLog(group.id, memberId, GroupLogData.CardCoverRemoved(card.id, card.title))
@@ -152,12 +153,17 @@ class GroupCardCoverService(
         return group to card
     }
 
-    private fun getCardInGroup(
+    // 잠금 없이 확인한다. 카드를 바꾸는 쓰기에는 getLockedEditableCard를 쓴다.
+    private fun getEditableCard(
         groupId: Long,
         cardId: Long,
-    ): GroupCard =
-        cards.findById(cardId).orElse(null)?.takeIf { it.groupId == groupId }
-            ?: throw NotFoundException("카드를 찾을 수 없습니다.")
+    ) {
+        val group = groups.findById(groupId).orElseThrow { NotFoundException("그룹을 찾을 수 없습니다.") }
+        val card =
+            cards.findById(cardId).orElse(null)?.takeIf { it.groupId == groupId }
+                ?: throw NotFoundException("카드를 찾을 수 없습니다.")
+        requireEditable(group, card)
+    }
 
     private fun requireEditable(
         group: Group,

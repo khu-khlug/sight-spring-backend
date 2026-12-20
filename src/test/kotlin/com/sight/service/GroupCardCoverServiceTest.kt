@@ -107,12 +107,14 @@ class GroupCardCoverServiceTest {
         verify(uploadChecks).scheduleUploadCheck(eq(result.fileUploadId), any(), eq(false))
         verifyNoInteractions(logs, fileReferences)
         assertEquals(NOW, card.updatedAt)
+        verify(groups, never()).findLockedById(any())
+        verify(cards, never()).findLockedIncludingDeletedById(any())
     }
 
     @Test
     fun `중단된 그룹에서도 업로드 링크를 발급하며 그룹 상태는 그대로다`() {
         val stopped = testGroup(id = GROUP_ID, status = GroupStatus.STOP)
-        given(groups.findLockedById(GROUP_ID)).willReturn(stopped)
+        given(groups.findById(GROUP_ID)).willReturn(Optional.of(stopped))
 
         service.createCardCoverUploadLink(GROUP_ID, CARD_ID, MEMBER_ID, "cover.png", "image/png", 10L)
 
@@ -187,10 +189,10 @@ class GroupCardCoverServiceTest {
 
     @Test
     fun `종료된 그룹과 비활성·삭제된 카드에는 발급하지 않고 다른 그룹의 카드는 404다`() {
-        given(groups.findLockedById(GROUP_ID)).willReturn(testGroup(id = GROUP_ID, status = GroupStatus.SUCCESS))
+        given(groups.findById(GROUP_ID)).willReturn(Optional.of(testGroup(id = GROUP_ID, status = GroupStatus.SUCCESS)))
         assertThrows<BadRequestException> { issue() }
 
-        given(groups.findLockedById(GROUP_ID)).willReturn(group)
+        given(groups.findById(GROUP_ID)).willReturn(Optional.of(group))
         card.changeDisabled(true, NOW)
         assertThrows<BadRequestException> { issue() }
 
@@ -198,11 +200,11 @@ class GroupCardCoverServiceTest {
         card.delete(NOW)
         assertThrows<BadRequestException> { issue() }
 
-        given(cards.findLockedIncludingDeletedById(CARD_ID)).willReturn(GroupCard(CARD_ID, 99L, 6L, 2L, "다른 그룹", 1L, NOW))
+        given(cards.findById(CARD_ID)).willReturn(Optional.of(GroupCard(CARD_ID, 99L, 6L, 2L, "다른 그룹", 1L, NOW)))
         assertThrows<NotFoundException> { issue() }
-        given(cards.findLockedIncludingDeletedById(CARD_ID)).willReturn(null)
+        given(cards.findById(CARD_ID)).willReturn(Optional.empty())
         assertThrows<NotFoundException> { issue() }
-        given(groups.findLockedById(GROUP_ID)).willReturn(null)
+        given(groups.findById(GROUP_ID)).willReturn(Optional.empty())
         assertThrows<NotFoundException> { issue() }
 
         verify(uploads, never()).saveAndFlush(any<FileUpload>())
@@ -303,7 +305,7 @@ class GroupCardCoverServiceTest {
 
         service.deleteCardCover(GROUP_ID, CARD_ID, MEMBER_ID)
 
-        verify(fileReferences).deleteSingleFileReferenceByReferrer(FileReferenceType.GROUP_CARD_COVER, "3")
+        verify(fileReferences).deleteFileReference("ref-1", FileReferenceType.GROUP_CARD_COVER, "3")
         verify(logs).createLog(GROUP_ID, MEMBER_ID, GroupLogData.CardCoverRemoved(CARD_ID, "커버 카드"))
         assertEquals(GroupStatus.PROGRESS, stopped.status)
         assertTrue(card.updatedAt.isAfter(NOW))
@@ -317,7 +319,7 @@ class GroupCardCoverServiceTest {
 
         service.deleteCardCover(GROUP_ID, CARD_ID, MEMBER_ID)
 
-        verify(fileReferences, never()).deleteSingleFileReferenceByReferrer(any(), any())
+        verify(fileReferences, never()).deleteFileReference(any(), any(), any())
         verifyNoInteractions(logs)
         assertEquals(GroupStatus.STOP, stopped.status)
         assertEquals(NOW, card.updatedAt)

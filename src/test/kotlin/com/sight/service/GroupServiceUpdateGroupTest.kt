@@ -82,7 +82,8 @@ class GroupServiceUpdateGroupTest {
         visibility: GroupVisibility = GroupVisibility.PUBLIC,
     ) = groupService.updateGroup(
         groupId = 1L,
-        requester = requester,
+        requesterId = requester.userId,
+        isManager = requester.isManager,
         title = title,
         description = description,
         category = category,

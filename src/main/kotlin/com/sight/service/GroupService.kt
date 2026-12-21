@@ -1,7 +1,5 @@
 package com.sight.service
 
-import com.sight.core.auth.Requester
-import com.sight.core.auth.UserRole
 import com.sight.core.exception.BadRequestException
 import com.sight.core.exception.ForbiddenException
 import com.sight.core.exception.NotFoundException
@@ -233,7 +231,8 @@ class GroupService(
     @Transactional
     fun updateGroup(
         groupId: Long,
-        requester: Requester,
+        requesterId: Long,
+        isManager: Boolean,
         title: String,
         description: String?,
         category: GroupCategory,
@@ -251,7 +250,7 @@ class GroupService(
         }
 
         // 운영진 전용 유형과 운영진 공개 범위는 운영진만 지정할 수 있다. 운영진 공개가 운영 그룹에서만 가능한지는 도메인이 검사한다.
-        if (requester.role != UserRole.MANAGER && (category.isManagerOnly || visibility == GroupVisibility.MANAGER_ONLY)) {
+        if (!isManager && (category.isManagerOnly || visibility == GroupVisibility.MANAGER_ONLY)) {
             throw ForbiddenException("운영진만 지정할 수 있는 그룹 유형 또는 공개 범위입니다.")
         }
 
@@ -278,7 +277,7 @@ class GroupService(
         val changedNames = GroupInfoItem.entries.filter { it in changedItems }.map { it.displayName }
         groupLogService.createLog(
             groupId = groupId,
-            actorMemberId = requester.userId,
+            actorMemberId = requesterId,
             data = GroupLogData.GroupInfoUpdated(changedFields = changedNames),
         )
 

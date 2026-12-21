@@ -153,7 +153,8 @@ class GroupController(
     ) {
         groupService.updateGroup(
             groupId = groupId,
-            requester = requester,
+            requesterId = requester.userId,
+            isManager = requester.isManager,
             title = request.title!!,
             description = request.description,
             category = request.category!!,

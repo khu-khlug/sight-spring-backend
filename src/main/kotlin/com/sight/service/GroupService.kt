@@ -3,9 +3,12 @@ package com.sight.service
 import com.sight.core.exception.BadRequestException
 import com.sight.core.exception.NotFoundException
 import com.sight.core.exception.UnprocessableEntityException
+import com.sight.domain.expoint.ExpointRule
 import com.sight.domain.group.GroupBookmark
 import com.sight.domain.group.GroupCategory
 import com.sight.domain.group.GroupInterest
+import com.sight.domain.group.GroupLogData
+import com.sight.domain.group.GroupLogType
 import com.sight.domain.group.GroupOrderBy
 import com.sight.domain.group.GroupStatus
 import com.sight.domain.notification.NotificationCategory
@@ -15,6 +18,7 @@ import com.sight.repository.GroupRepository
 import com.sight.repository.dto.GroupListDto
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.web.util.HtmlUtils
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -49,6 +53,7 @@ class GroupService(
     private val groupMemberRepository: GroupMemberRepository,
     private val pointService: PointService,
     private val notificationService: NotificationService,
+    private val groupLogService: GroupLogService,
 ) {
     @Transactional(readOnly = true)
     fun listGroupsByQuery(
@@ -216,6 +221,65 @@ class GroupService(
                 category = NotificationCategory.GROUP,
                 title = "포트폴리오 취소",
                 content = "${group.title} 그룹의 포트폴리오가 취소되었습니다.",
+            )
+        }
+    }
+
+    // 종료되거나 중단된 그룹을 다시 진행 중으로 바꾼다. 종료된 그룹이었다면 종료 때 지급한 경험치를 회수한다.
+    // 다른 API의 활동에 따른 자동 중단 해제와 달리 명시적인 재진행이므로 로그와 알림을 남긴다.
+    @Transactional
+    fun resumeGroupProgress(
+        groupId: Long,
+        requesterId: Long,
+    ) {
+        val group = groupRepository.findLockedById(groupId) ?: throw NotFoundException("그룹을 찾을 수 없습니다.")
+
+        // 이미 진행 중이면 도메인이 상태를 바꾸기 전에 IllegalArgumentException을 던진다.
+        val previousStatus =
+            try {
+                group.resumeProgress(Instant.now())
+            } catch (e: IllegalArgumentException) {
+                throw BadRequestException(e.message ?: "이미 진행 중인 그룹입니다.")
+            }
+
+        val memberIds = groupMemberRepository.findByGroupId(groupId).map { it.memberId }.distinct()
+        val escapedTitle = HtmlUtils.htmlEscape(group.title)
+        val revertRule =
+            when (previousStatus) {
+                GroupStatus.SUCCESS -> ExpointRule.성공종료후재진행
+                GroupStatus.FAIL -> ExpointRule.실패종료후재진행
+                else -> null
+            }
+        if (revertRule == null) {
+            // 중단 상태에서의 재진행은 경험치를 바꾸지 않는다.
+            groupLogService.createLog(
+                groupId = groupId,
+                actorMemberId = requesterId,
+                data = GroupLogData.GroupProgress,
+            )
+        } else {
+            // 종료 때 지급한 회원과 양을 그대로 되돌린다. 지급 기록이 없는 종료는 현재 그룹원에게 현재 기준을 적용한다.
+            // 종료된 그룹에는 참가·탈퇴할 수 없으므로 종료 때 지급받은 회원이 곧 요청 시점의 그룹원이다.
+            groupLogService.revertExpointChange(
+                groupId = groupId,
+                actorMemberId = requesterId,
+                targetId = groupId.toString(),
+                targetLogTypes = setOf(GroupLogType.GROUP_ENDED_SUCCESS, GroupLogType.GROUP_ENDED_FAIL),
+                revertLog = GroupLogData.GroupProgress,
+                message = "<u>$escapedTitle</u> 그룹이 다시 진행 중입니다.",
+                fallbackRule = revertRule,
+                fallbackMemberIds = memberIds,
+            )
+        }
+
+        val notificationContent =
+            "<a href=\"/group/$groupId\"><u>$escapedTitle</u></a> 그룹이 다시 진행 중입니다."
+        memberIds.forEach { memberId ->
+            notificationService.createNotification(
+                userId = memberId,
+                category = NotificationCategory.GROUP,
+                title = "",
+                content = notificationContent,
             )
         }
     }

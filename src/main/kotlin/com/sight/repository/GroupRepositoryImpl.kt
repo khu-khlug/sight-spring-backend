@@ -5,6 +5,7 @@ import com.querydsl.core.types.Projections
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
+import com.sight.domain.group.Group
 import com.sight.domain.group.GroupCategory
 import com.sight.domain.group.GroupInterest
 import com.sight.domain.group.GroupLog
@@ -16,6 +17,7 @@ import com.sight.domain.group.QGroupLog
 import com.sight.domain.group.QGroupMember
 import com.sight.domain.member.QMember
 import com.sight.repository.dto.GroupListDto
+import jakarta.persistence.LockModeType
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -95,6 +97,13 @@ class GroupRepositoryImpl(
             .from(groupLog)
             .where(groupLog.groupId.eq(groupId))
             .fetchOne() ?: 0L
+
+    override fun findLockedById(id: Long): Group? =
+        queryFactory
+            .selectFrom(group)
+            .where(group.id.eq(id))
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .fetchOne()
 
     private fun <T> applyJoins(
         query: JPAQuery<T>,

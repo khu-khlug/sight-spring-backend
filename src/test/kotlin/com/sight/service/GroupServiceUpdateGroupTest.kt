@@ -19,6 +19,7 @@ import com.sight.repository.GroupRepository
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.given
@@ -28,7 +29,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import java.time.Instant
-import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -64,7 +64,7 @@ class GroupServiceUpdateGroupTest {
         visibility = visibility,
         allowJoin = true,
     ).also {
-        given(groupRepository.findById(1L)).willReturn(Optional.of(it))
+        given(groupRepository.findLockedById(1L)).willReturn(it)
         given(groupMemberRepository.findByGroupId(1L)).willReturn(
             listOf(testGroupMember(groupId = 1L, memberId = 10L), testGroupMember(groupId = 1L, memberId = 11L)),
         )
@@ -118,7 +118,7 @@ class GroupServiceUpdateGroupTest {
         verify(groupRepository, never()).recordActivityById(any(), any())
         verify(groupRepository, never()).resumeStoppedById(any(), any(), any())
 
-        val expectedFields = listOf("이름", "설명", "관심 분야", "사용 기술", "저장소", "참여 신청 가능 여부", "공개 범위")
+        val expectedFields = listOf("그룹명", "그룹 설명", "관심 분야", "사용 기술", "저장소", "참가 허용 여부", "공개 범위")
         verify(groupLogService).createLog(
             eq(1L),
             eq(10L),
@@ -130,7 +130,8 @@ class GroupServiceUpdateGroupTest {
                 eq(memberId),
                 eq(NotificationCategory.GROUP),
                 eq(""),
-                argThat { contains("새 그룹") && contains("변경 항목: 이름, 설명") },
+                argThat { contains("새 그룹") && contains("변경 항목: 그룹명, 그룹 설명") },
+                anyOrNull(),
             )
         }
     }
@@ -296,9 +297,15 @@ class GroupServiceUpdateGroupTest {
         verify(groupLogService).createLog(
             eq(1L),
             eq(10L),
-            eq(GroupLogData.GroupInfoUpdated(changedFields = listOf("이름"))),
+            eq(GroupLogData.GroupInfoUpdated(changedFields = listOf("그룹명"))),
         )
-        verify(notificationService, times(2)).createNotification(any(), any(), any(), argThat { contains("변경 항목: 이름)") })
+        verify(notificationService, times(2)).createNotification(
+            any(),
+            any(),
+            any(),
+            argThat { contains("변경 항목: 그룹명)") },
+            anyOrNull(),
+        )
     }
 
     @Test
@@ -316,7 +323,7 @@ class GroupServiceUpdateGroupTest {
 
     @Test
     fun `그룹이 없으면 404이다`() {
-        given(groupRepository.findById(1L)).willReturn(Optional.empty())
+        given(groupRepository.findLockedById(1L)).willReturn(null)
 
         assertThrows<NotFoundException> { update() }
         verifyNoSideEffects()

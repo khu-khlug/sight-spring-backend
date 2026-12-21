@@ -242,7 +242,7 @@ class GroupService(
         allowJoin: Boolean,
         visibility: GroupVisibility,
     ) {
-        val group = groupRepository.findLockedById(groupId).orElseThrow { NotFoundException("그룹을 찾을 수 없습니다.") }
+        val group = groupRepository.findLockedById(groupId) ?: throw NotFoundException("그룹을 찾을 수 없습니다.")
 
         // 중단·종료된 그룹은 정보를 바꿀 수 없다. 중단 상태는 정보 변경이 중단을 해제하지 않으므로 거부한다.
         if (group.status != GroupStatus.PROGRESS) {

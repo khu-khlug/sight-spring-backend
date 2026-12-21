@@ -17,13 +17,25 @@ import com.sight.domain.group.QGroupLog
 import com.sight.domain.group.QGroupMember
 import com.sight.domain.member.QMember
 import com.sight.repository.dto.GroupListDto
+import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
+import jakarta.persistence.PersistenceContext
 import org.springframework.stereotype.Repository
 
 @Repository
 class GroupRepositoryImpl(
     private val queryFactory: JPAQueryFactory,
 ) : GroupRepositoryCustom {
+    @PersistenceContext
+    private lateinit var entityManager: EntityManager
+
+    override fun findLockedById(id: Long): Group? {
+        val locked = entityManager.find(Group::class.java, id, LockModeType.PESSIMISTIC_WRITE) ?: return null
+        // 권한 검사에서 이미 읽은 그룹도 잠금 획득 후의 상태를 기준으로 변경한다.
+        entityManager.refresh(locked, LockModeType.PESSIMISTIC_WRITE)
+        return locked
+    }
+
     private val group = QGroup.group
     private val member = QMember.member
     private val groupBookmark = QGroupBookmark.groupBookmark

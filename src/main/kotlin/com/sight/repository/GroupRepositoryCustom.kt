@@ -9,6 +9,8 @@ import com.sight.domain.group.GroupStatus
 import com.sight.repository.dto.GroupListDto
 
 interface GroupRepositoryCustom {
+    fun findLockedById(id: Long): Group?
+
     fun findGroups(
         offset: Int,
         limit: Int,

@@ -213,7 +213,7 @@ class GroupMemberService(
         pointService.givePoint(
             targetUserId = requesterId,
             point = point,
-            message = "<u>$escapedTitle</u> 그룹에 참여했습니다.",
+            message = "<u>$escapedTitle</u> 그룹에 참여했습니다 :)",
         )
 
         groupRepository.addMemberCountById(groupId, 1)
@@ -239,21 +239,21 @@ class GroupMemberService(
         }
 
         if (kickedMemberId == requesterId) {
-            throw BadRequestException("자기 자신을 내보낼 수 없습니다")
+            throw BadRequestException("자기 자신을 내보낼 수 없습니다!!")
         }
 
         val kickedMember =
             memberRepository.findById(kickedMemberId).orElseThrow {
-                NotFoundException("회원을 찾을 수 없습니다")
+                NotFoundException("회원을 찾을 수 없습니다!")
             }
 
         val targetMember =
             groupMemberRepository.findLockedByGroupIdAndMemberId(groupId, kickedMemberId)
-                ?: throw BadRequestException("내보낼 대상이 그룹 멤버가 아닙니다")
+                ?: throw BadRequestException("내보낼 대상이 그룹 멤버가 아닙니다...")
 
         // 동시에 같은 회원을 내보내면 한 요청만 삭제에 성공하고, 나머지는 경험치·로그를 다시 남기지 않는다.
         if (groupMemberRepository.delete(groupId, kickedMemberId) == 0) {
-            throw BadRequestException("내보낼 대상이 그룹 멤버가 아닙니다")
+            throw BadRequestException("내보낼 대상이 그룹 멤버가 아닙니다...")
         }
 
         val escapedTitle = HtmlUtils.htmlEscape(group.title)
@@ -268,7 +268,7 @@ class GroupMemberService(
                     targetUserName = kickedMember.realname,
                     targetUserCollege = kickedMember.college,
                 ),
-            message = "<u>$escapedTitle</u> 그룹에서 내보내졌습니다.",
+            message = "<u>$escapedTitle</u> 그룹에서 내보내졌습니다 :(",
             fallbackRule = ExpointRule.그룹탈퇴,
             fallbackMemberIds = listOf(kickedMemberId),
         )
@@ -277,7 +277,7 @@ class GroupMemberService(
             userId = kickedMemberId,
             category = NotificationCategory.GROUP,
             title = "",
-            content = "<a href=\"/group/$groupId\"><u>$escapedTitle</u></a> 그룹에서 내보내졌습니다.",
+            content = "<a href=\"/group/$groupId\"><u>$escapedTitle</u></a> 그룹에서 내보내졌습니다 :(",
         )
 
         groupRepository.addMemberCountById(groupId, -1)

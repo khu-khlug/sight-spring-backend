@@ -4,7 +4,6 @@ import com.sight.core.exception.BadRequestException
 import com.sight.core.exception.NotFoundException
 import com.sight.domain.group.GroupLogData
 import com.sight.domain.group.GroupLogExpointChange
-import com.sight.domain.group.GroupPolicy
 import com.sight.domain.group.GroupStatus
 import com.sight.domain.group.testGroup
 import com.sight.domain.group.testGroupMember
@@ -108,32 +107,6 @@ class GroupServiceEndGroupTest {
                 targetUserId = eq(memberId),
                 point = eq(70),
                 message = argThat { contains("종료(실패)") },
-            )
-        }
-    }
-
-    @Test
-    fun `실습 그룹은 경험치를 지급하지 않지만 종료 로그와 알림은 남긴다`() {
-        stubGroup(groupId = GroupPolicy.EXPOINT_EXCLUDED_GROUP_ID)
-
-        groupService.endGroup(groupId = GroupPolicy.EXPOINT_EXCLUDED_GROUP_ID, requesterId = 10L, result = GroupStatus.SUCCESS)
-
-        verify(groupRepository).endProgressById(eq(GroupPolicy.EXPOINT_EXCLUDED_GROUP_ID), eq(GroupStatus.SUCCESS), eq(GroupStatus.PROGRESS))
-        verify(pointService, never()).givePoint(any(), any(), any())
-        // 경험치를 지급하지 않았으므로 로그에 변동을 남기지 않는다.
-        verify(groupLogService).createLog(
-            groupId = eq(GroupPolicy.EXPOINT_EXCLUDED_GROUP_ID),
-            actorMemberId = eq(10L),
-            data = eq(GroupLogData.GroupEndedSuccess),
-            expointChange = isNull(),
-        )
-        listOf(10L, 11L).forEach { memberId ->
-            verify(notificationService).createNotification(
-                userId = eq(memberId),
-                category = eq(NotificationCategory.GROUP),
-                title = eq(""),
-                content = argThat { contains("종료(성공)") },
-                url = anyOrNull(),
             )
         }
     }

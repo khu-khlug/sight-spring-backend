@@ -10,7 +10,6 @@ import com.sight.domain.group.GroupInterest
 import com.sight.domain.group.GroupLogData
 import com.sight.domain.group.GroupLogExpointChange
 import com.sight.domain.group.GroupOrderBy
-import com.sight.domain.group.GroupPolicy
 import com.sight.domain.group.GroupStatus
 import com.sight.domain.notification.NotificationCategory
 import com.sight.repository.GroupBookmarkRepository
@@ -250,25 +249,20 @@ class GroupService(
         val escapedTitle = HtmlUtils.htmlEscape(group.title)
         val memberIds = groupMemberRepository.findByGroupId(groupId).map { it.memberId }
 
-        // 실습 그룹은 경험치 대상이 아니므로 지급하지 않고 로그에도 변동을 남기지 않는다. 로그와 알림은 다른 그룹과 같다.
-        val givesPoint = groupId != GroupPolicy.EXPOINT_EXCLUDED_GROUP_ID
-
         // 현재 그룹원 전체에게 경험치를 지급하고, 재진행에서 같은 회원에게 되돌릴 수 있도록 로그에 변동을 함께 남긴다.
-        if (givesPoint) {
-            memberIds.forEach { memberId ->
-                pointService.givePoint(
-                    targetUserId = memberId,
-                    point = point,
-                    message = "<u>$escapedTitle</u> 그룹이 종료($resultText)되었습니다.",
-                )
-            }
+        memberIds.forEach { memberId ->
+            pointService.givePoint(
+                targetUserId = memberId,
+                point = point,
+                message = "<u>$escapedTitle</u> 그룹이 종료($resultText)되었습니다.",
+            )
         }
         groupLogService.createLog(
             groupId = groupId,
             actorMemberId = requesterId,
             data = if (isSuccess) GroupLogData.GroupEndedSuccess else GroupLogData.GroupEndedFail,
             expointChange =
-                memberIds.takeIf { givesPoint && it.isNotEmpty() }?.let {
+                memberIds.takeIf { it.isNotEmpty() }?.let {
                     GroupLogExpointChange(targetId = groupId.toString(), point = point, memberIds = it)
                 },
         )

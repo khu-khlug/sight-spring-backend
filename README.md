@@ -129,7 +129,7 @@ graph TD
 
 ### GitHub 저장소 조회와 계정 연동
 
-공용 저장소 조회에는 `GITHUB_API_TOKEN`을 설정합니다. 개인 사용량을 제공하려면 GitHub App의 `Contents: read` 권한을 설정하고, 백엔드의 `/users/@me/github-integration/callback` 주소를 App의 OAuth 콜백 주소로 등록합니다. `.env.example`의 `GITHUB_OAUTH_*` 설정을 컨테이너 실행 환경에 전달합니다. `APP_URL`은 콜백 결과를 받을 프런트엔드 주소입니다.
+공용 저장소 조회에는 `GITHUB_API_TOKEN`을 설정합니다. 개인 사용량을 제공하려면 GitHub의 **Settings → Developer settings → OAuth Apps**에서 OAuth App을 등록하고, 백엔드의 `/users/@me/github-integration/callback` 주소를 **Authorization callback URL**로 입력합니다. 발급된 Client ID와 Client secret을 `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`에 설정합니다. `.env.example`의 `GITHUB_OAUTH_*` 설정을 컨테이너 실행 환경에 전달합니다. `APP_URL`은 콜백 결과를 받을 프런트엔드 주소입니다.
 
 운영 데이터베이스에는 배포 전에 [GitHub 저장소 API 테이블 스크립트](.mysql/github-repository-api.sql)와 [GitHub 계정 연동 테이블 스크립트](.mysql/github-account-integration.sql)를 적용합니다.
 

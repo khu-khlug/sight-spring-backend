@@ -127,6 +127,12 @@ graph TD
 
 ## 기능 활성화 여부 설정
 
+### GitHub 저장소 조회와 계정 연동
+
+공용 저장소 조회에는 `GITHUB_API_TOKEN`을 설정합니다. 개인 사용량을 제공하려면 GitHub App의 `Contents: read` 권한을 설정하고, 백엔드의 `/users/@me/github-integration/callback` 주소를 App의 OAuth 콜백 주소로 등록합니다. `.env.example`의 `GITHUB_OAUTH_*` 설정을 컨테이너 실행 환경에 전달합니다. `APP_URL`은 콜백 결과를 받을 프런트엔드 주소입니다.
+
+운영 데이터베이스에는 배포 전에 [GitHub 저장소 API 테이블 스크립트](.mysql/github-repository-api.sql)와 [GitHub 계정 연동 테이블 스크립트](.mysql/github-account-integration.sql)를 적용합니다.
+
 ### 디스코드 관련 기능
 
 디스코드 관련 기능을 위해서는 디스코드 개발자 포탈에서 토큰을 발급 받아 넣어두어야 합니다. 하지만 모두가 디스코드 기능을 개발하는 게 아니기 때문에 디스코드 관련 기능을 끌 수 있게 합니다.

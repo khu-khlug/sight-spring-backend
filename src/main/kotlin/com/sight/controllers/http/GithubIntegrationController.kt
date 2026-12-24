@@ -53,7 +53,7 @@ class GithubIntegrationController(
             GithubDisconnectionResult.PENDING -> ResponseEntity.accepted().build()
             GithubDisconnectionResult.COMPLETE -> ResponseEntity.noContent().build()
             GithubDisconnectionResult.MANUAL -> throw BadGatewayException(
-                "SIGHT 연동은 해제되었습니다. GitHub 설정의 승인된 GitHub Apps에서 SIGHT의 승인을 철회해 주세요.",
+                "SIGHT 연동은 해제되었습니다. GitHub 설정의 Authorized OAuth Apps에서 해당 앱의 승인을 철회해 주세요.",
                 mapOf("code" to "GITHUB_MANUAL_REVOCATION_REQUIRED"),
             )
         }

@@ -28,7 +28,8 @@ class RestGithubOAuthClient(
         UriComponentsBuilder.fromUriString("https://github.com/login/oauth/authorize")
             .queryParam("client_id", "{clientId}")
             .queryParam("redirect_uri", "{callback}")
-            .queryParam("scope", "offline_access")
+            // repo: 회원이 접근할 수 있는 비공개 저장소 조회, offline_access: 만료되는 접근 토큰과 갱신 토큰 발급
+            .queryParam("scope", "$REPOSITORY_SCOPE offline_access")
             .queryParam("state", state)
             .queryParam("code_challenge", challenge)
             .queryParam("code_challenge_method", "S256")
@@ -39,10 +40,16 @@ class RestGithubOAuthClient(
     override fun exchange(
         code: String,
         verifier: String,
-    ): GithubUserTokens = tokenRequest("code" to code, "code_verifier" to verifier, "redirect_uri" to settings.callbackUrl)
+    ): GithubUserTokens =
+        tokenRequest(
+            requireRepositoryScope = true,
+            "code" to code,
+            "code_verifier" to verifier,
+            "redirect_uri" to settings.callbackUrl,
+        )
 
     override fun refresh(refreshToken: String): GithubUserTokens =
-        tokenRequest("grant_type" to "refresh_token", "refresh_token" to refreshToken)
+        tokenRequest(requireRepositoryScope = false, "grant_type" to "refresh_token", "refresh_token" to refreshToken)
 
     override fun getUserId(accessToken: String): Long =
         externalRequest {
@@ -76,7 +83,10 @@ class RestGithubOAuthClient(
         }
     }
 
-    private fun tokenRequest(vararg parameters: Pair<String, String>): GithubUserTokens {
+    private fun tokenRequest(
+        requireRepositoryScope: Boolean,
+        vararg parameters: Pair<String, String>,
+    ): GithubUserTokens {
         val form =
             LinkedMultiValueMap<String, String>().apply {
                 add("client_id", settings.clientId)
@@ -106,6 +116,11 @@ class RestGithubOAuthClient(
         if (accessToken.isBlank() || refreshToken.isBlank() || accessLifetime <= 0 || refreshLifetime <= 0) {
             throw BadGatewayException("GitHub 토큰을 발급할 수 없습니다.")
         }
+        // 회원은 승인 화면에서 요청 범위를 줄일 수 있다. repo가 빠진 토큰으로는 비공개 저장소를 조회할 수 없으므로 연동하지 않는다.
+        val grantedScopes = body.path("scope").asText().split(',').map(String::trim)
+        if (requireRepositoryScope && REPOSITORY_SCOPE !in grantedScopes) {
+            throw BadGatewayException("GitHub 저장소 접근 권한(repo)이 승인되지 않았습니다.")
+        }
         val now = Instant.now()
         return GithubUserTokens(accessToken, refreshToken, now.plusSeconds(accessLifetime), now.plusSeconds(refreshLifetime))
     }
@@ -122,4 +137,8 @@ class RestGithubOAuthClient(
         } catch (_: RestClientException) {
             throw BadGatewayException("GitHub 계정 연동 요청에 실패했습니다.")
         }
+
+    companion object {
+        private const val REPOSITORY_SCOPE = "repo"
+    }
 }

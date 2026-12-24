@@ -1,6 +1,6 @@
 # GitHub 계정 연동 해제
 
-요청한 회원의 SIGHT 계정에서 GitHub 연동을 해제하고, 회원이 GitHub에서 SIGHT 앱에 부여한 승인과 관련 토큰을 회수합니다.
+요청한 회원의 SIGHT 계정에서 GitHub 연동을 해제하고, 회원이 GitHub OAuth App에 부여한 승인과 관련 토큰을 회수합니다.
 
 ## API 경로
 
@@ -24,8 +24,8 @@ USER
 
 1. 회원의 연동 상태 확인과 사용 설정 변경을 같은 트랜잭션에서 직렬화하고 토큰 사용을 차단합니다. 회원의 미완료 연동 시도를 폐기하고, 개인 GitHub 사용량이 켜져 있으면 끈 뒤 해제 접수 시각을 마지막 비활성화 시각으로 기록합니다. 이미 꺼져 있으면 기존 시각을 유지합니다. 해제 접수 즉시 설정 조회의 `githubConnected`는 `false`입니다. [개인 사용량 설정 조회](user-github-preference-get.md) · [비활성화 후 7일 규칙](user-github-preference-update.md#조건)
 2. 같은 트랜잭션에서 GitHub 권한 회수 작업을 저장합니다. 회수에 필요한 암호화된 토큰은 해당 작업에서만 사용할 수 있도록 격리합니다. 저장소 fetcher가 아직 전송하지 않은 개인 조회는 전송 직전에 연동 상태를 확인합니다. 진행 중인 승인 콜백과 토큰 갱신은 상태를 다시 확인한 뒤 결과를 반영합니다. 해제 직전에 시작한 갱신이 토큰을 교체했다면 새 토큰은 해당 연동의 권한 회수에만 사용합니다.
-3. 커밋 후 백엔드는 GitHub의 `DELETE /applications/{client_id}/grant`로 회원의 SIGHT 앱 승인을 회수합니다. GitHub는 유효한 사용자 접근 토큰을 요구합니다. 접근 토큰이 만료됐고 갱신 토큰이 유효하면 권한 회수 작업에서만 토큰을 갱신한 뒤 회수에 사용합니다. GitHub의 `204` 응답은 해당 회원이 SIGHT 앱에 부여한 승인과 관련 토큰이 회수됐음을 뜻합니다. [GitHub 앱 승인 회수 API](https://docs.github.com/en/rest/apps/oauth-applications#delete-an-app-authorization)
-4. GitHub 권한 회수가 성공하거나 이미 회수된 사실을 확인하면, 백엔드는 접근·갱신 토큰과 해당 회원의 계정 연결을 삭제합니다. 일시적인 실패는 저장된 작업에서 재시도합니다. 응답만으로 회수 여부를 구별할 수 없으면 미확인 상태로 처리합니다. 유효한 자격 증명을 더 이상 확보할 수 없으면 토큰을 삭제하고, 수동 철회 안내에 필요한 결과만 남깁니다. 이 결과를 조회하는 해제 재요청에는 GitHub의 **Authorized GitHub Apps**에서 SIGHT 승인을 확인·철회하도록 안내합니다. [GitHub 사용자 승인 철회 안내](https://docs.github.com/en/apps/using-github-apps/reviewing-and-revoking-authorization-of-github-apps)
+3. 커밋 후 백엔드는 GitHub의 `DELETE /applications/{client_id}/grant`로 회원이 GitHub OAuth App에 부여한 승인을 회수합니다. GitHub는 유효한 사용자 접근 토큰을 요구합니다. 접근 토큰이 만료됐고 갱신 토큰이 유효하면 권한 회수 작업에서만 토큰을 갱신한 뒤 회수에 사용합니다. GitHub의 `204` 응답은 해당 회원이 GitHub OAuth App에 부여한 승인과 관련 토큰이 회수됐음을 뜻합니다. [GitHub OAuth App 승인 회수 API](https://docs.github.com/en/rest/apps/oauth-applications#delete-an-app-authorization)
+4. GitHub 권한 회수가 성공하거나 이미 회수된 사실을 확인하면, 백엔드는 접근·갱신 토큰과 해당 회원의 계정 연결을 삭제합니다. 일시적인 실패는 저장된 작업에서 재시도합니다. 응답만으로 회수 여부를 구별할 수 없으면 미확인 상태로 처리합니다. 유효한 자격 증명을 더 이상 확보할 수 없으면 토큰을 삭제하고, 수동 철회 안내에 필요한 결과만 남깁니다. 이 결과를 조회하는 해제 재요청에는 GitHub 설정의 **Authorized OAuth Apps**에서 해당 GitHub OAuth App의 승인을 확인·철회하도록 안내합니다. [GitHub OAuth App 승인 철회 안내](https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps)
 5. 회수 중에는 같은 GitHub 계정을 재연동할 수 없습니다. 회수 작업은 회수 대상으로 기록한 연동에만 적용합니다. 접수 이후의 공개 저장소 조회에는 공용 인증을 사용하며, 공용 토큰·공용 캐시와 이미 집계된 사용량은 유지합니다. [공용 캐시와 할당량](../repo/global.md)
 
 ## 응답

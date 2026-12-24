@@ -34,6 +34,12 @@ app:
 
 github:
   api-token: ${GITHUB_API_TOKEN:}
+  oauth:
+    client-id: ${GITHUB_OAUTH_CLIENT_ID:}
+    client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
+    callback-url: ${GITHUB_OAUTH_CALLBACK_URL:}
+    encryption-password: ${GITHUB_OAUTH_ENCRYPTION_PASSWORD:}
+    encryption-salt: ${GITHUB_OAUTH_ENCRYPTION_SALT:}
 
 solapi:
   api-key: ${SOLAPI_API_KEY:}

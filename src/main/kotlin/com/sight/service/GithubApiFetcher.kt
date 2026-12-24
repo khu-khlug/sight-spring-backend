@@ -14,6 +14,7 @@ class GithubApiFetcher(
     private val githubPublicApiUsageService: GithubPublicApiUsageService,
     private val githubRefreshLimitService: GithubRefreshLimitService,
     private val githubRequestScheduler: GithubRequestScheduler,
+    private val userGithubIntegrationService: UserGithubIntegrationService,
 ) {
     private val inFlight = ConcurrentHashMap<String, CompletableFuture<GithubApiResponse>>()
 
@@ -50,6 +51,33 @@ class GithubApiFetcher(
 
     fun checkRefreshLimit(repositoryKey: String) {
         githubRefreshLimitService.check(repositoryKey)
+    }
+
+    fun usesPersonalGithubUsage(memberId: Long): Boolean = userGithubIntegrationService.usesPersonalGithubUsage(memberId)
+
+    fun getPersonal(
+        memberId: Long,
+        url: String,
+    ): GithubApiResponse {
+        var rejectedToken: String? = null
+        repeat(MAX_ATTEMPTS) { attempt ->
+            val permitId = githubRequestScheduler.acquire()
+            val response =
+                try {
+                    val token = userGithubIntegrationService.getPersonalGithubToken(memberId, rejectedToken)
+                    githubApiClient.get(url, null, token).also {
+                        if (it.statusCode == 401 && rejectedToken == null && attempt < MAX_ATTEMPTS - 1) {
+                            rejectedToken = token
+                        } else if (!isRateLimited(it) || attempt == MAX_ATTEMPTS - 1) {
+                            return it
+                        }
+                    }
+                } finally {
+                    githubRequestScheduler.release(permitId)
+                }
+            if (isRateLimited(response)) waitForRetry(response)
+        }
+        throw BadGatewayException("GitHub 저장소 조회에 실패했습니다.")
     }
 
     private fun fetch(

@@ -6,6 +6,7 @@ interface GithubApiClient {
     fun get(
         url: String,
         etag: String?,
+        personalAccessToken: String? = null,
     ): GithubApiResponse
 }
 

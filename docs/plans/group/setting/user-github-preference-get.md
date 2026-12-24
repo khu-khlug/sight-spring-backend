@@ -45,6 +45,8 @@ SIGHT에 저장된 회원 설정과 연동 상태를 읽기 전용으로 조회�
 | `usePersonalGithubUsage` | 불리언 | 요청자의 개인 GitHub API 사용량 사용 여부. 설정한 적이 없으면 `false` |
 | `githubConnected` | 불리언 | SIGHT에 유효한 [GitHub 계정 연동](user-github-integration-connect.md)이 등록되어 있으면 `true`. 연동이 없거나 [해제](user-github-integration-disconnect.md)를 접수했으면 `false` |
 
+활성 연동이 없는 회원의 개인 사용량 설정은 `false`로 반환합니다.
+
 ```json
 {
   "usePersonalGithubUsage": false,

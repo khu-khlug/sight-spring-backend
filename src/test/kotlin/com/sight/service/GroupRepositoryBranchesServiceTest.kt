@@ -22,6 +22,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
 import java.time.Instant
 import java.util.Optional
 import kotlin.test.assertEquals
@@ -48,6 +49,22 @@ class GroupRepositoryBranchesServiceTest {
                 githubRepositorySupport = repositorySupport,
                 objectMapper = objectMapper,
             )
+    }
+
+    @Test
+    fun `개인 GitHub 브랜치 조회는 공용 캐시를 읽거나 갱신하지 않는다`() {
+        given(groupRepository.findById(GROUP_ID)).willReturn(Optional.of(group()))
+        given(githubApiFetcher.usesPersonalGithubUsage(MEMBER_ID)).willReturn(true)
+        given(githubApiFetcher.getPersonal(eq(MEMBER_ID), any())).willReturn(
+            response(body = objectMapper.readTree("""{"default_branch":"main"}""")),
+            response(body = branchArray(1)),
+        )
+
+        val result = service.listBranches(GROUP_ID, MEMBER_ID, REPOSITORY_URL, false)
+
+        assertEquals(listOf(GroupRepositoryBranch("main", isDefault = true)), result.branches)
+        verify(githubApiFetcher, times(2)).getPersonal(eq(MEMBER_ID), any())
+        verifyNoInteractions(githubCacheRepository, githubCacheStore)
     }
 
     @Test

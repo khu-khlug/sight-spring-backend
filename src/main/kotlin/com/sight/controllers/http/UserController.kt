@@ -47,15 +47,15 @@ class UserController(
         )
     }
 
-    @Auth([UserRole.USER, UserRole.MANAGER])
+    @Auth([UserRole.USER])
     @ResponseStatus(HttpStatus.OK)
     @GetMapping("/users/@me/preference")
     fun getCurrentUserPreference(requester: Requester): GetUserPreferenceResponse =
-        GetUserPreferenceResponse(
-            usePersonalGithubUsage = userService.getPreferenceByUserId(requester.userId),
-        )
+        userService.getPreferenceByUserId(requester.userId).let {
+            GetUserPreferenceResponse(it.usePersonalGithubUsage, it.githubConnected)
+        }
 
-    @Auth([UserRole.USER, UserRole.MANAGER])
+    @Auth([UserRole.USER])
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PatchMapping("/users/@me/preference")
     fun updateCurrentUserPreference(

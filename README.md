@@ -127,11 +127,11 @@ graph TD
 
 ## 기능 활성화 여부 설정
 
-### GitHub 저장소 파일 트리 조회
+### GitHub 저장소 조회와 계정 연동
 
-저장소 파일 트리 API는 공용 GitHub API 토큰을 사용합니다. `.env`에 `GITHUB_API_TOKEN`을 설정하세요. 회원별 개인 토큰을 이용한 조회는 아직 지원하지 않습니다.
+공용 저장소 조회에는 `GITHUB_API_TOKEN`을 설정합니다. 개인 사용량을 제공하려면 GitHub App의 `Contents: read` 권한을 설정하고, 백엔드의 `/users/@me/github-integration/callback` 주소를 App의 OAuth 콜백 주소로 등록합니다. `.env.example`의 `GITHUB_OAUTH_*` 설정을 컨테이너 실행 환경에 전달합니다. `APP_URL`은 콜백 결과를 받을 프런트엔드 주소입니다.
 
-운영 데이터베이스에는 배포 전에 [GitHub 저장소 API 테이블 스크립트](.mysql/github-repository-api.sql)를 적용해야 합니다.
+운영 데이터베이스에는 배포 전에 [GitHub 저장소 API 테이블 스크립트](.mysql/github-repository-api.sql)와 [GitHub 계정 연동 테이블 스크립트](.mysql/github-account-integration.sql)를 적용합니다.
 
 ### 디스코드 관련 기능
 

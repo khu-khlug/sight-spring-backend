@@ -48,6 +48,7 @@ class GroupRepositoryFileTreeService(
         val repository = githubRepositorySupport.parse(repositoryUrl)
         val repositoryKey = "${repository.owner}/${repository.name}".lowercase(Locale.ROOT)
         if (refresh) githubApiFetcher.checkRefreshLimit(repositoryKey)
+        val personal = githubApiFetcher.usesPersonalGithubUsage(requesterId)
 
         val branchHead =
             branch?.let {
@@ -57,6 +58,7 @@ class GroupRepositoryFileTreeService(
                     repositoryKey = repositoryKey,
                     branch = it,
                     refresh = refresh,
+                    personal = personal,
                 )
             }
         val selectedCommit = branchHead?.sha ?: requireNotNull(commitSha)
@@ -67,6 +69,7 @@ class GroupRepositoryFileTreeService(
             repositoryKey = repositoryKey,
             commitSha = selectedCommit,
             rootTreeSha = branchHead?.treeSha,
+            personal = personal,
         )
     }
 
@@ -76,7 +79,12 @@ class GroupRepositoryFileTreeService(
         repositoryKey: String,
         branch: String,
         refresh: Boolean,
+        personal: Boolean,
     ): BranchHead {
+        if (personal) {
+            val head = githubRepositorySupport.getBranchHead(repository, branch) { githubApiFetcher.getPersonal(memberId, it) }
+            return BranchHead(head.sha, head.treeSha)
+        }
         val key = githubRepositorySupport.cacheId("commits", repositoryKey, branch)
         val cached = githubCacheRepository.findById(key).orElse(null)
         if (cached != null && !refresh && !cached.isExpired(Instant.now())) {
@@ -140,9 +148,11 @@ class GroupRepositoryFileTreeService(
         repositoryKey: String,
         commitSha: String,
         rootTreeSha: String?,
+        personal: Boolean,
     ): GroupRepositoryFileTreeResult {
         val cacheId = githubRepositorySupport.cacheId("tree", repositoryKey, commitSha)
-        githubCacheRepository.findById(cacheId).orElse(null)?.let { cache ->
+        val cached = if (personal) null else githubCacheRepository.findById(cacheId).orElse(null)
+        cached?.let { cache ->
             return try {
                 objectMapper.readValue(cache.content, GroupRepositoryFileTreeResult::class.java)
             } catch (exception: JsonProcessingException) {
@@ -152,7 +162,7 @@ class GroupRepositoryFileTreeService(
 
         val commitDetails =
             if (rootTreeSha == null) {
-                getCommitDetails(memberId, repository, commitSha)
+                getCommitDetails(memberId, repository, commitSha, personal)
             } else {
                 CommitDetails(commitSha, rootTreeSha)
             }
@@ -163,7 +173,7 @@ class GroupRepositoryFileTreeService(
                 .build()
                 .encode()
                 .toUriString()
-        val response = githubApiFetcher.get(memberId, treeUrl, null)
+        val response = fetchGithub(memberId, treeUrl, personal)
         if (response.statusCode == 404 || response.statusCode == 422) {
             throw NotFoundException("커밋을 찾을 수 없습니다.")
         }
@@ -197,13 +207,15 @@ class GroupRepositoryFileTreeService(
                 truncated = body.path("truncated").asBoolean(false),
                 entries = entries,
             )
-        githubCacheStore.store(
-            id = cacheId,
-            type = GithubCacheType.FILE_TREE,
-            requestUrl = treeUrl,
-            content = objectMapper.writeValueAsString(result),
-            etag = null,
-        )
+        if (!personal) {
+            githubCacheStore.store(
+                id = cacheId,
+                type = GithubCacheType.FILE_TREE,
+                requestUrl = treeUrl,
+                content = objectMapper.writeValueAsString(result),
+                etag = null,
+            )
+        }
         return result
     }
 
@@ -211,6 +223,7 @@ class GroupRepositoryFileTreeService(
         memberId: Long,
         repository: GithubRepositorySupport.GithubRepository,
         commitSha: String,
+        personal: Boolean,
     ): CommitDetails {
         val url =
             UriComponentsBuilder.fromUriString(API_ROOT)
@@ -218,7 +231,7 @@ class GroupRepositoryFileTreeService(
                 .build()
                 .encode()
                 .toUriString()
-        val response = githubApiFetcher.get(memberId, url, null)
+        val response = fetchGithub(memberId, url, personal)
         if (response.statusCode == 404 || response.statusCode == 422) {
             throw NotFoundException("커밋을 찾을 수 없습니다.")
         }
@@ -231,6 +244,12 @@ class GroupRepositoryFileTreeService(
         }
         return CommitDetails(resolvedCommitSha, treeSha)
     }
+
+    private fun fetchGithub(
+        memberId: Long,
+        url: String,
+        personal: Boolean,
+    ): GithubApiResponse = if (personal) githubApiFetcher.getPersonal(memberId, url) else githubApiFetcher.get(memberId, url, null)
 
     private fun rawFileUrl(
         repository: GithubRepositorySupport.GithubRepository,

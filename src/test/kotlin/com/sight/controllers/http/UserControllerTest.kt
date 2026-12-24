@@ -3,6 +3,7 @@ package com.sight.controllers.http
 import com.sight.core.auth.Requester
 import com.sight.core.auth.UserRole
 import com.sight.service.UserDiscordService
+import com.sight.service.UserGithubPreference
 import com.sight.service.UserService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -57,22 +58,24 @@ class UserControllerTest {
 
     @Test
     fun `개인 GitHub 사용 설정 조회는 현재 회원의 값을 200으로 반환한다`() {
-        given(userService.getPreferenceByUserId(requester.userId)).willReturn(true)
+        given(userService.getPreferenceByUserId(requester.userId)).willReturn(UserGithubPreference(true, true))
 
         mockMvc.perform(get("/users/@me/preference"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.usePersonalGithubUsage").value(true))
+            .andExpect(jsonPath("$.githubConnected").value(true))
 
         verify(userService).getPreferenceByUserId(requester.userId)
     }
 
     @Test
     fun `저장된 설정이 없으면 기본값 false를 200으로 반환한다`() {
-        given(userService.getPreferenceByUserId(requester.userId)).willReturn(false)
+        given(userService.getPreferenceByUserId(requester.userId)).willReturn(UserGithubPreference(false, false))
 
         mockMvc.perform(get("/users/@me/preference"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.usePersonalGithubUsage").value(false))
+            .andExpect(jsonPath("$.githubConnected").value(false))
     }
 
     @Test

@@ -29,14 +29,16 @@ class RestGithubApiClient(
     override fun get(
         url: String,
         etag: String?,
+        personalAccessToken: String?,
     ): GithubApiResponse {
-        if (publicToken.isBlank()) {
+        val token = personalAccessToken ?: publicToken
+        if (token.isBlank()) {
             throw BadGatewayException("GitHub 공용 토큰이 설정되지 않았습니다.")
         }
 
         val headers =
             HttpHeaders().apply {
-                setBearerAuth(publicToken)
+                setBearerAuth(token)
                 accept = listOf(MediaType.valueOf("application/vnd.github+json"))
                 set("X-GitHub-Api-Version", API_VERSION)
                 if (etag != null) set(HttpHeaders.IF_NONE_MATCH, etag)

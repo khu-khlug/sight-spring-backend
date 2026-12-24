@@ -1,14 +1,17 @@
 package com.sight.service
 
 import com.sight.core.exception.BadRequestException
+import com.sight.core.exception.ConflictException
 import com.sight.core.exception.NotFoundException
 import com.sight.core.exception.UnprocessableEntityException
+import com.sight.domain.github.GithubIntegrationStatus
 import com.sight.domain.member.Member
 import com.sight.domain.member.MemberPreference
 import com.sight.domain.member.StudentStatus
 import com.sight.domain.member.UserStatus
 import com.sight.repository.DiscordIntegrationRepository
 import com.sight.repository.FeeHistoryRepository
+import com.sight.repository.GithubIntegrationRepository
 import com.sight.repository.MemberPreferenceRepository
 import com.sight.repository.MemberRepository
 import org.junit.jupiter.api.BeforeEach
@@ -37,6 +40,7 @@ class UserServiceTest {
     private val discordMemberService: DiscordMemberService = mock()
     private val memberRepository: MemberRepository = mock()
     private val memberPreferenceRepository: MemberPreferenceRepository = mock()
+    private val githubIntegrationRepository: GithubIntegrationRepository = mock()
     private val integerIdService: IntegerIdService = mock()
     private val feeHistoryRepository: FeeHistoryRepository = mock()
     private val pointService: PointService = mock()
@@ -51,6 +55,7 @@ class UserServiceTest {
                 discordMemberService = discordMemberService,
                 memberRepository = memberRepository,
                 memberPreferenceRepository = memberPreferenceRepository,
+                githubIntegrationRepository = githubIntegrationRepository,
                 integerIdService = integerIdService,
                 feeHistoryRepository = feeHistoryRepository,
                 pointService = pointService,
@@ -59,8 +64,19 @@ class UserServiceTest {
     }
 
     @Test
+    fun `GitHub 계정이 연동되지 않으면 개인 사용량을 켤 수 없다`() {
+        val userId = 123L
+        given(memberRepository.findForUpdateById(userId)).willReturn(createMember(userId))
+
+        assertThrows<ConflictException> { userService.updatePreference(userId, usePersonalGithubUsage = true) }
+
+        verify(memberPreferenceRepository, never()).save(any())
+    }
+
+    @Test
     fun `updatePreference는 최초 활성화 설정을 저장한다`() {
         val userId = 123L
+        given(githubIntegrationRepository.existsByMemberIdAndStatus(userId, GithubIntegrationStatus.CONNECTED)).willReturn(true)
         given(memberRepository.findForUpdateById(userId)).willReturn(createMember(userId))
         given(memberPreferenceRepository.findByMemberId(userId)).willReturn(null)
         given(integerIdService.nextId()).willReturn(456L)
@@ -88,6 +104,7 @@ class UserServiceTest {
     @Test
     fun `updatePreference는 비활성화 후 7일이 지나지 않으면 400 예외를 발생시키고 저장하지 않는다`() {
         val userId = 123L
+        given(githubIntegrationRepository.existsByMemberIdAndStatus(userId, GithubIntegrationStatus.CONNECTED)).willReturn(true)
         val disabledAt = Instant.now().minus(6, ChronoUnit.DAYS)
         val preference = MemberPreference(id = 456L, memberId = userId)
         preference.changeGithubUsage(true, disabledAt.minusSeconds(1))
@@ -106,10 +123,11 @@ class UserServiceTest {
     @Test
     fun `getPreferenceByUserId는 저장된 회원 설정을 반환한다`() {
         val userId = 123L
+        given(githubIntegrationRepository.existsByMemberIdAndStatus(userId, GithubIntegrationStatus.CONNECTED)).willReturn(true)
         given(memberPreferenceRepository.findByMemberId(userId))
             .willReturn(MemberPreference(id = 456L, memberId = userId).apply { changeGithubUsage(true, Instant.now()) })
 
-        assertTrue(userService.getPreferenceByUserId(userId))
+        assertTrue(userService.getPreferenceByUserId(userId).usePersonalGithubUsage)
     }
 
     @Test
@@ -117,7 +135,7 @@ class UserServiceTest {
         val userId = 123L
         given(memberPreferenceRepository.findByMemberId(userId)).willReturn(null)
 
-        assertFalse(userService.getPreferenceByUserId(userId))
+        assertFalse(userService.getPreferenceByUserId(userId).usePersonalGithubUsage)
 
         verify(memberPreferenceRepository, never()).save(any())
     }

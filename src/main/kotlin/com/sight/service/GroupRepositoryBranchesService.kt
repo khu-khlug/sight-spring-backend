@@ -41,6 +41,12 @@ class GroupRepositoryBranchesService(
         val repositoryKey = "${repository.owner}/${repository.name}".lowercase(Locale.ROOT)
         if (refresh) githubApiFetcher.checkRefreshLimit(repositoryKey)
 
+        if (githubApiFetcher.usesPersonalGithubUsage(requesterId)) {
+            val defaultBranch = parseDefaultBranch(personalBody(requesterId, repositoryInfoUrl(repository)))
+            val branchNames = parseBranchNames(personalBody(requesterId, branchListUrl(repository)))
+            return toResult(defaultBranch, branchNames)
+        }
+
         val repoInfoCacheId = githubRepositorySupport.cacheId("branches", "repo-info", repositoryKey)
         val branchListCacheId = githubRepositorySupport.cacheId("branches", "list", repositoryKey)
         val repoInfoCache = githubCacheRepository.findById(repoInfoCacheId).orElse(null)
@@ -63,15 +69,30 @@ class GroupRepositoryBranchesService(
                 refresh = refresh,
             )
 
-        return GroupRepositoryBranchesResult(
-            branches =
-                branchNames.map { name ->
-                    GroupRepositoryBranch(
-                        name = name,
-                        isDefault = name == defaultBranch,
-                    )
-                },
-        )
+        return toResult(defaultBranch, branchNames)
+    }
+
+    private fun toResult(
+        defaultBranch: String,
+        branchNames: List<String>,
+    ) = GroupRepositoryBranchesResult(
+        branches =
+            branchNames.map { name ->
+                GroupRepositoryBranch(
+                    name = name,
+                    isDefault = name == defaultBranch,
+                )
+            },
+    )
+
+    private fun personalBody(
+        memberId: Long,
+        url: String,
+    ): JsonNode? {
+        val response = githubApiFetcher.getPersonal(memberId, url)
+        if (response.statusCode == 404) throw NotFoundException("저장소를 찾을 수 없습니다.")
+        if (response.statusCode !in 200..299) throw BadGatewayException("GitHub 저장소 조회에 실패했습니다.")
+        return response.body
     }
 
     private fun fetchDefaultBranch(

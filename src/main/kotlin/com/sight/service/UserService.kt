@@ -1,8 +1,10 @@
 package com.sight.service
 
 import com.sight.core.exception.BadRequestException
+import com.sight.core.exception.ConflictException
 import com.sight.core.exception.NotFoundException
 import com.sight.core.exception.UnprocessableEntityException
+import com.sight.domain.github.GithubIntegrationStatus
 import com.sight.domain.member.Member
 import com.sight.domain.member.MemberPreference
 import com.sight.domain.member.MemberTagFilter
@@ -14,6 +16,7 @@ import com.sight.domain.member.needPayHalfFee
 import com.sight.domain.notification.NotificationCategory
 import com.sight.repository.DiscordIntegrationRepository
 import com.sight.repository.FeeHistoryRepository
+import com.sight.repository.GithubIntegrationRepository
 import com.sight.repository.MemberPreferenceRepository
 import com.sight.repository.MemberRepository
 import com.sight.util.UnivPeriod
@@ -32,12 +35,15 @@ data class MemberWithTags(
     val redTags: List<String>,
 )
 
+data class UserGithubPreference(val usePersonalGithubUsage: Boolean, val githubConnected: Boolean)
+
 @Service
 class UserService(
     private val discordIntegrationRepository: DiscordIntegrationRepository,
     private val discordMemberService: DiscordMemberService,
     private val memberRepository: MemberRepository,
     private val memberPreferenceRepository: MemberPreferenceRepository,
+    private val githubIntegrationRepository: GithubIntegrationRepository,
     private val integerIdService: IntegerIdService,
     private val feeHistoryRepository: FeeHistoryRepository,
     private val pointService: PointService,
@@ -60,7 +66,13 @@ class UserService(
         }
 
     @Transactional(readOnly = true)
-    fun getPreferenceByUserId(userId: Long): Boolean = memberPreferenceRepository.findByMemberId(userId)?.usePersonalGithubUsage ?: false
+    fun getPreferenceByUserId(userId: Long): UserGithubPreference {
+        val connected = githubIntegrationRepository.existsByMemberIdAndStatus(userId, GithubIntegrationStatus.CONNECTED)
+        return UserGithubPreference(
+            usePersonalGithubUsage = connected && memberPreferenceRepository.findByMemberId(userId)?.usePersonalGithubUsage == true,
+            githubConnected = connected,
+        )
+    }
 
     @Transactional
     fun updatePreference(
@@ -70,6 +82,11 @@ class UserService(
         memberRepository.findForUpdateById(userId)
             ?: throw NotFoundException("사용자를 찾을 수 없습니다")
 
+        if (!githubIntegrationRepository.existsByMemberIdAndStatus(userId, GithubIntegrationStatus.CONNECTED)) {
+            if (usePersonalGithubUsage) throw ConflictException("개인 GitHub 사용량을 사용하려면 GitHub 계정을 먼저 연동해 주세요.")
+            memberPreferenceRepository.findByMemberId(userId)?.clearUnlinkedGithubUsage()
+            return
+        }
         val now = Instant.now()
         val preference = memberPreferenceRepository.findByMemberId(userId)
         if (preference == null) {

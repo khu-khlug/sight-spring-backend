@@ -41,6 +41,12 @@ class GroupRepositoryCommitsService(
         val repositoryKey = "${repository.owner}/${repository.name}".lowercase(Locale.ROOT)
         if (refresh) githubApiFetcher.checkRefreshLimit(repositoryKey)
 
+        if (githubApiFetcher.usesPersonalGithubUsage(requesterId)) {
+            val head = githubRepositorySupport.getBranchHead(repository, branch) { githubApiFetcher.getPersonal(requesterId, it) }
+            val response = githubApiFetcher.getPersonal(requesterId, pageUrl(repository, head.sha, page))
+            return toResult(page, parsePageResponse(response, requireCommit = page == 0))
+        }
+
         val cacheId = githubRepositorySupport.cacheId("commits", repositoryKey, branch)
         val cached = githubCacheRepository.findById(cacheId).orElse(null)
         val cachedPages = cached?.let { githubCommitCacheSupport.decode(it.content) }.orEmpty()
@@ -226,7 +232,7 @@ class GroupRepositoryCommitsService(
             .pathSegment("repos", repository.owner, repository.name, "commits")
             .queryParam("sha", "{sha}")
             .queryParam("per_page", COMMITS_PER_PAGE)
-            .queryParam("page", page + 1)
+            .queryParam("page", page.toLong() + 1)
             .encode()
             .buildAndExpand(sha)
             .toUriString()

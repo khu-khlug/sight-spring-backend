@@ -11,11 +11,21 @@ SIGHT의 Discord 연동과 동일하게 인증 주소를 발급하는 요청과 
 | `POST /users/@me/github-integration/issue-url` | SIGHT 프런트엔드 | `200 OK`, GitHub 승인 주소 `url` |
 | `GET /users/@me/github-integration/callback` | GitHub 승인 화면에서 돌아오는 회원의 브라우저 | `302 Found`, SIGHT 개인 설정 화면 |
 
-## 권한과 조건
+## 권한
 
-- `USER`. 시작 요청과 콜백의 SIGHT 인증 회원이 일치해야 합니다.
-- 회원 한 명당 GitHub 계정 하나를 연동합니다. 이미 다른 SIGHT 회원과 연결된 GitHub 계정은 연결할 수 없습니다. GitHub 권한 회수 중인 연결에도 같은 계정 중복 제한을 적용합니다.
-- 회원의 연동이 활성 상태이거나 권한 회수가 진행 중이면 새 연동을 시작할 수 없습니다.
+USER
+
+## 조건
+
+### 승인 주소 발급 및 연동 완료
+
+- 요청자에게 활성 연동이나 GitHub 권한 회수 중인 연동이 없어야 함
+
+### 콜백
+
+- 콜백의 SIGHT 인증 회원이 승인 주소를 발급받은 회원과 일치해야 함
+- 콜백의 `state`는 발급된 값이어야 하며 유효기간 안에 있고 사용되거나 폐기되지 않았어야 함
+- 연결할 GitHub 계정이 다른 SIGHT 회원과 연동되어 있거나 GitHub 권한 회수 중이면 안 됨
 
 ## 요청과 처리 흐름
 

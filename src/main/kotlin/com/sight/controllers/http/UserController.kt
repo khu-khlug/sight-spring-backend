@@ -47,7 +47,7 @@ class UserController(
         )
     }
 
-    @Auth([UserRole.USER])
+    @Auth([UserRole.USER, UserRole.MANAGER])
     @ResponseStatus(HttpStatus.OK)
     @GetMapping("/users/@me/preference")
     fun getCurrentUserPreference(requester: Requester): GetUserPreferenceResponse =
@@ -55,7 +55,7 @@ class UserController(
             GetUserPreferenceResponse(it.usePersonalGithubUsage, it.githubConnected)
         }
 
-    @Auth([UserRole.USER])
+    @Auth([UserRole.USER, UserRole.MANAGER])
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PatchMapping("/users/@me/preference")
     fun updateCurrentUserPreference(

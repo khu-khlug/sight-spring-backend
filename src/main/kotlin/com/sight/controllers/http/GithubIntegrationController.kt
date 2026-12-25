@@ -23,13 +23,13 @@ class GithubIntegrationController(
     private val githubIntegration: UserGithubIntegrationService,
     @Value("\${app.url}") private val appUrl: String,
 ) {
-    @Auth([UserRole.USER])
+    @Auth([UserRole.USER, UserRole.MANAGER])
     @ResponseStatus(HttpStatus.OK)
     @PostMapping("/users/@me/github-integration/issue-url")
     fun createGithubAuthorizationUrl(requester: Requester): CreateGithubAuthorizationUrlResponse =
         CreateGithubAuthorizationUrlResponse(githubIntegration.createGithubAuthorizationUrl(requester.userId))
 
-    @Auth([UserRole.USER])
+    @Auth([UserRole.USER, UserRole.MANAGER])
     @GetMapping("/users/@me/github-integration/callback")
     fun completeGithubIntegration(
         requester: Requester,
@@ -46,7 +46,7 @@ class GithubIntegrationController(
         return ResponseEntity.status(HttpStatus.FOUND).location(location).build()
     }
 
-    @Auth([UserRole.USER])
+    @Auth([UserRole.USER, UserRole.MANAGER])
     @DeleteMapping("/users/@me/github-integration")
     fun disconnectGithub(requester: Requester): ResponseEntity<Void> =
         when (githubIntegration.disconnectGithub(requester.userId)) {

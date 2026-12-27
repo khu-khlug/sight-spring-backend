@@ -110,7 +110,6 @@ class GroupRepositoryImpl(
             .where(groupLog.groupId.eq(groupId))
             .fetchOne() ?: 0L
 
-
     private fun <T> applyJoins(
         query: JPAQuery<T>,
         joined: Boolean?,

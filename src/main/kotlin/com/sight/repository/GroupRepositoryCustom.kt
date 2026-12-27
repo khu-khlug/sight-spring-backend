@@ -42,5 +42,4 @@ interface GroupRepositoryCustom {
     ): List<GroupLog>
 
     fun countGroupLogsByGroupId(groupId: Long): Long
-
 }

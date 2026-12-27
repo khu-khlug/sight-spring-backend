@@ -110,12 +110,6 @@ class GroupRepositoryImpl(
             .where(groupLog.groupId.eq(groupId))
             .fetchOne() ?: 0L
 
-    override fun findLockedById(id: Long): Group? =
-        queryFactory
-            .selectFrom(group)
-            .where(group.id.eq(id))
-            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
-            .fetchOne()
 
     private fun <T> applyJoins(
         query: JPAQuery<T>,

@@ -43,6 +43,4 @@ interface GroupRepositoryCustom {
 
     fun countGroupLogsByGroupId(groupId: Long): Long
 
-    // 같은 그룹을 동시에 바꾸는 요청이 서로의 변경을 덮어쓰지 않도록 쓰기 잠금을 걸고 조회한다. 그룹이 없으면 null이다.
-    fun findLockedById(id: Long): Group?
 }

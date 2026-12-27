@@ -24,6 +24,7 @@ import com.sight.service.GroupService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Positive
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -147,7 +148,7 @@ class GroupController(
     @PutMapping("/groups/{groupId}/status/end")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun endGroup(
-        @PathVariable groupId: Long,
+        @PathVariable @Positive(message = "그룹 아이디는 양의 정수여야 합니다") groupId: Long,
         @Valid @RequestBody request: EndGroupRequest,
         requester: Requester,
     ) {

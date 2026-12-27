@@ -235,13 +235,11 @@ class GroupService(
     ) {
         if (!result.isEnded) throw BadRequestException("종료 상태는 성공 또는 실패여야 합니다.")
 
-        val group = groupRepository.findById(groupId).orElseThrow { NotFoundException("그룹을 찾을 수 없습니다.") }
+        // 그룹 행을 잠근 뒤 상태와 그룹원을 읽는다. 같은 행을 잠그는 탈퇴·내보내기와 다른 종료 요청은 이 종료가 끝난 뒤 처리된다.
+        val group = groupRepository.findLockedById(groupId) ?: throw NotFoundException("그룹을 찾을 수 없습니다.")
         if (group.status != GroupStatus.PROGRESS) throw BadRequestException("진행 중인 그룹만 종료할 수 있습니다.")
 
-        // 동시에 종료하면 한 요청만 상태를 바꾸고, 나머지는 경험치·알림·로그를 다시 남기지 않는다.
-        if (groupRepository.endProgressById(groupId, result) == 0) {
-            throw BadRequestException("진행 중인 그룹만 종료할 수 있습니다.")
-        }
+        group.end(result)
 
         val isSuccess = result == GroupStatus.SUCCESS
         val resultText = if (isSuccess) "성공" else "실패"

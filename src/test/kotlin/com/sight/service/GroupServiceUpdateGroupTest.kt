@@ -23,6 +23,7 @@ import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.given
+import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -123,6 +124,7 @@ class GroupServiceUpdateGroupTest {
             eq(1L),
             eq(10L),
             eq(GroupLogData.GroupInfoUpdated(changedFields = expectedFields)),
+            isNull(),
         )
         // 그룹원 전체에게 알린다.
         listOf(10L, 11L).forEach { memberId ->
@@ -253,6 +255,22 @@ class GroupServiceUpdateGroupTest {
     }
 
     @Test
+    fun `관심 분야에 null 항목이 있으면 400이고 아무것도 바꾸지 않는다`() {
+        val group = stubGroup()
+
+        // 요청 본문으로 만든 목록은 타입과 달리 null 항목을 가질 수 있다.
+        @Suppress("UNCHECKED_CAST")
+        val interests = listOf(GroupInterest.WEB_APP_SERVICE, null) as List<GroupInterest>
+
+        val exception = assertThrows<BadRequestException> { update(interests = interests) }
+
+        assertEquals("관심 분야에 빈 값이 있습니다.", exception.message)
+        assertEquals("기존 그룹", group.title)
+        assertNull(group.interests)
+        verifyNoSideEffects()
+    }
+
+    @Test
     fun `이름과 사용 기술의 제어 문자는 400이고 설명은 줄바꿈만 허용한다`() {
         val group = stubGroup()
 
@@ -298,6 +316,7 @@ class GroupServiceUpdateGroupTest {
             eq(1L),
             eq(10L),
             eq(GroupLogData.GroupInfoUpdated(changedFields = listOf("그룹명"))),
+            isNull(),
         )
         verify(notificationService, times(2)).createNotification(
             any(),
@@ -313,8 +332,9 @@ class GroupServiceUpdateGroupTest {
         listOf(GroupStatus.STOP, GroupStatus.SUCCESS, GroupStatus.FAIL).forEach { status ->
             val group = stubGroup(status = status)
 
-            assertThrows<BadRequestException> { update() }
+            val exception = assertThrows<BadRequestException> { update() }
 
+            assertEquals("진행 중인 그룹만 정보를 변경할 수 있습니다.", exception.message)
             assertEquals("기존 그룹", group.title)
             assertEquals(status, group.status)
         }

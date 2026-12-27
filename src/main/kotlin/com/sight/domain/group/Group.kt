@@ -170,6 +170,7 @@ class Group(
         require(status == GroupStatus.PROGRESS) { "진행 중인 그룹만 정보를 변경할 수 있습니다." }
         validateInfo(title, description, category, interests, visibility)
         val newTitle = title.trim()
+        val newInterestNames = toInterestNames(interests)
         val newTechStack = normalizeTechStack(techStack)
         val newRepositoryUrls = normalizeRepositoryUrls(repositoryUrls)
 
@@ -186,7 +187,7 @@ class Group(
         this.title = newTitle
         this.description = description
         this.category = category
-        this.interestNames = toInterestNames(interests)
+        this.interestNames = newInterestNames
         this.techStack = newTechStack
         this.repositoryUrls = newRepositoryUrls
         this.allowJoin = allowJoin
@@ -296,7 +297,11 @@ class Group(
 
         private const val INTEREST_SEPARATOR: String = ","
 
-        private fun toInterestNames(interests: List<GroupInterest>?): String? = interests?.joinToString(INTEREST_SEPARATOR) { it.name }
+        // 외부 입력으로 만든 목록에는 타입과 달리 null 항목이 섞일 수 있으므로, null 항목이 있으면 저장하지 않고 거부한다.
+        private fun toInterestNames(interests: List<GroupInterest?>?): String? =
+            interests?.joinToString(INTEREST_SEPARATOR) { interest ->
+                requireNotNull(interest) { "관심 분야에 빈 값이 있습니다." }.name
+            }
 
         // 저장된 값에 허용하지 않는 이름이 있으면 데이터 오류이므로 예외를 던진다.
         private fun fromInterestNames(interestNames: String?): List<GroupInterest>? {

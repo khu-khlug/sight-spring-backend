@@ -244,17 +244,12 @@ class GroupService(
     ) {
         val group = groupRepository.findLockedById(groupId) ?: throw NotFoundException("그룹을 찾을 수 없습니다.")
 
-        // 중단·종료된 그룹은 정보를 바꿀 수 없다. 중단 상태는 정보 변경이 중단을 해제하지 않으므로 거부한다.
-        if (group.status != GroupStatus.PROGRESS) {
-            throw BadRequestException("진행 중인 그룹만 정보를 변경할 수 있습니다.")
-        }
-
         // 운영진 전용 유형과 운영진 공개 범위는 운영진만 지정할 수 있다. 운영진 공개가 운영 그룹에서만 가능한지는 도메인이 검사한다.
         if (!isManager && (category.isManagerOnly || visibility == GroupVisibility.MANAGER_ONLY)) {
             throw ForbiddenException("운영진만 지정할 수 있는 그룹 유형 또는 공개 범위입니다.")
         }
 
-        // 도메인은 값이 올바르지 않으면 상태를 바꾸기 전에 IllegalArgumentException을 던진다.
+        // 도메인은 진행 중인 그룹이 아니거나 값이 올바르지 않으면 상태를 바꾸기 전에 IllegalArgumentException을 던진다.
         val changedItems =
             try {
                 group.updateInfo(

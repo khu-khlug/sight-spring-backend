@@ -49,40 +49,48 @@ class GroupRepositoryCommitsService(
 
         val cacheId = githubRepositorySupport.cacheId("commits", repositoryKey, branch)
         val cached = githubCacheRepository.findById(cacheId).orElse(null)
-        val cachedPages = cached?.let { githubCommitCacheSupport.decode(it.content) }.orEmpty()
-        val cachedPage = cachedPages.getOrNull(page)
+        var cacheContext = cached?.toCommitCacheContext()
+        val cachedPage = cacheContext?.pages?.getOrNull(page)
         if (cached != null && !refresh && !cached.isExpired(Instant.now()) && cachedPage != null) {
             return toResult(page, cachedPage)
         }
 
-        val page0 = fetchPage0(memberId = requesterId, repository, branch, cached, cachedPages)
+        val fetchedPage0 =
+            fetchPage0WithConfirmation(
+                memberId = requesterId,
+                repository = repository,
+                branch = branch,
+                cacheId = cacheId,
+                context = cacheContext,
+            )
+        val page0 = fetchedPage0.page0
+        cacheContext = fetchedPage0.context
+        val cachedPages = cacheContext?.pages.orEmpty()
+        val currentCachedPage = cachedPages.getOrNull(page)
         if (page == 0) {
             return storePage0(
                 cacheId = cacheId,
                 page0 = page0,
-                cached = cached,
-                cachedPages = cachedPages,
+                context = cacheContext,
                 requestUrl = page0.requestUrl,
             )
         }
 
-        if (page0.wasUnchanged && page0.sameHistory && cachedPage != null) {
-            githubCacheStore.confirmUnchanged(cacheId)
-            return toResult(page, cachedPage)
+        if (page0.wasUnchanged && page0.sameHistory && currentCachedPage != null) {
+            return toResult(page, currentCachedPage)
         }
-        if (!page0.wasUnchanged && page0.sameHistory && cached != null && cachedPage != null) {
-            val mergedPages =
-                cachedPages.toMutableList().apply {
-                    if (isEmpty()) add(page0.page) else this[0] = page0.page
-                }
-            githubCacheStore.store(
+        if (!page0.wasUnchanged && page0.sameHistory && cacheContext != null && currentCachedPage != null) {
+            storeCommitPages(
                 id = cacheId,
-                type = GithubCacheType.COMMITS,
                 requestUrl = page0.requestUrl,
-                content = githubCommitCacheSupport.serialize(mergedPages),
+                expectedCachedAt = cacheContext.snapshot.cachedAt,
+                initialPages = cachedPages,
+                page0 = page0.page,
                 etag = page0.etag,
+                requestedPage = null,
+                requestedPageIndex = page,
             )
-            return toResult(page, cachedPage)
+            return toResult(page, currentCachedPage)
         }
 
         val requestedPage =
@@ -92,79 +100,77 @@ class GroupRepositoryCommitsService(
                 branchHeadSha = page0.page.commits.first().sha,
                 page = page,
             )
-        val pages =
-            if (page0.sameHistory && cached != null) {
-                cachedPages.toMutableList().apply {
-                    ensureSize(page + 1)
-                    this[page] = requestedPage
-                }
-            } else {
-                mutableListOf<CommitPage?>().apply {
-                    ensureSize(page + 1)
-                    this[page] = requestedPage
-                }
-            }
-
-        if (page0.wasUnchanged && page0.sameHistory && cached != null) {
-            githubCacheStore.supplement(cacheId, githubCommitCacheSupport.serialize(pages))
-        } else {
-            githubCacheStore.store(
-                id = cacheId,
-                type = GithubCacheType.COMMITS,
-                requestUrl = page0.requestUrl,
-                content = githubCommitCacheSupport.serialize(pages),
-                etag = page0.etag,
-            )
-        }
+        storeCommitPages(
+            id = cacheId,
+            requestUrl = page0.requestUrl,
+            expectedCachedAt = cacheContext?.snapshot?.cachedAt,
+            initialPages = if (page0.sameHistory) cachedPages else emptyList(),
+            page0 = page0.page,
+            etag = page0.etag,
+            requestedPage = requestedPage,
+            requestedPageIndex = page,
+        )
         return toResult(page, requestedPage)
     }
 
     private fun storePage0(
         cacheId: String,
         page0: Page0Result,
-        cached: GithubCache?,
-        cachedPages: List<CommitPage?>,
+        context: CommitCacheContext?,
         requestUrl: String,
     ): GroupRepositoryCommitsResult {
-        if (page0.wasUnchanged && page0.sameHistory && cached != null) {
-            githubCacheStore.confirmUnchanged(cacheId)
+        if (page0.wasUnchanged && page0.sameHistory && context != null) {
             return toResult(0, page0.page)
         }
 
-        val pages =
-            if (page0.sameHistory && cached != null) {
-                cachedPages.toMutableList().apply {
-                    if (isEmpty()) add(page0.page) else this[0] = page0.page
-                }
-            } else {
-                mutableListOf(page0.page)
-            }
-        githubCacheStore.store(
+        storeCommitPages(
             id = cacheId,
-            type = GithubCacheType.COMMITS,
             requestUrl = requestUrl,
-            content = githubCommitCacheSupport.serialize(pages),
+            expectedCachedAt = context?.snapshot?.cachedAt,
+            initialPages = if (page0.sameHistory) context?.pages.orEmpty() else emptyList(),
+            page0 = page0.page,
             etag = page0.etag,
+            requestedPage = null,
+            requestedPageIndex = 0,
         )
         return toResult(0, page0.page)
+    }
+
+    private fun fetchPage0WithConfirmation(
+        memberId: Long,
+        repository: GithubRepositorySupport.GithubRepository,
+        branch: String,
+        cacheId: String,
+        context: CommitCacheContext?,
+    ): FetchPage0Result {
+        var currentContext = context
+        var page0 = fetchPage0(memberId, repository, branch, currentContext)
+        while (page0.wasUnchanged) {
+            val expectedCachedAt = currentContext?.snapshot?.cachedAt
+            val result = githubCacheStore.confirmUnchanged(cacheId, expectedCachedAt)
+            if (result.stored) return FetchPage0Result(page0, currentContext)
+            val latest = result.latest ?: throw BadGatewayException("GitHub 커밋 캐시를 확인할 수 없습니다.")
+            currentContext = latest.toCommitCacheContext()
+            page0 = fetchPage0(memberId, repository, branch, currentContext)
+        }
+        return FetchPage0Result(page0, currentContext)
     }
 
     private fun fetchPage0(
         memberId: Long,
         repository: GithubRepositorySupport.GithubRepository,
         branch: String,
-        cached: GithubCache?,
-        cachedPages: List<CommitPage?>,
+        context: CommitCacheContext?,
     ): Page0Result {
         val requestUrl = pageUrl(repository, branch, 0)
-        val response = githubApiFetcher.get(memberId, requestUrl, cached?.etag)
+        val response = githubApiFetcher.get(memberId, requestUrl, context?.snapshot?.etag)
         if (response.statusCode == 304) {
-            if (cached == null) throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
-            val cachedPage0 = cachedPages.getOrNull(0)
+            if (context == null) throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
+            val cachedPage0 = context.pages.getOrNull(0)
             if (cachedPage0 != null) {
                 return Page0Result(
                     page = cachedPage0,
-                    etag = cached.etag,
+                    etag = context.snapshot.etag,
                     sameHistory = true,
                     wasUnchanged = true,
                     requestUrl = requestUrl,
@@ -182,7 +188,7 @@ class GroupRepositoryCommitsService(
             )
         }
         val page = parsePageResponse(response, requireCommit = true)
-        val cachedHead = cachedPages.getOrNull(0)?.commits?.firstOrNull()?.sha
+        val cachedHead = context?.pages?.getOrNull(0)?.commits?.firstOrNull()?.sha
         val currentHead = page.commits.firstOrNull()?.sha
         return Page0Result(
             page = page,
@@ -192,6 +198,64 @@ class GroupRepositoryCommitsService(
             requestUrl = requestUrl,
         )
     }
+
+    private fun storeCommitPages(
+        id: String,
+        requestUrl: String,
+        expectedCachedAt: Instant?,
+        initialPages: List<CommitPage?>,
+        page0: CommitPage,
+        etag: String?,
+        requestedPage: CommitPage?,
+        requestedPageIndex: Int,
+    ): GithubCacheStoreResult {
+        var currentExpectedCachedAt = expectedCachedAt
+        var currentPages = initialPages
+        var currentEtag = etag
+        while (true) {
+            val pages =
+                if (requestedPage == null) {
+                    currentPages.toMutableList().apply {
+                        if (isEmpty()) add(page0) else this[0] = page0
+                    }
+                } else {
+                    currentPages.toMutableList().apply {
+                        ensureSize(requestedPageIndex + 1)
+                        this[requestedPageIndex] = requestedPage
+                    }
+                }
+            val result =
+                githubCacheStore.store(
+                    id = id,
+                    type = GithubCacheType.COMMITS,
+                    requestUrl = requestUrl,
+                    content = githubCommitCacheSupport.serialize(pages),
+                    etag = currentEtag,
+                    expectedCachedAt = currentExpectedCachedAt,
+                )
+            if (result.stored) return result
+            val latest = result.latest ?: return result
+            val latestPages = githubCommitCacheSupport.decode(latest.content)
+            val latestHead = latestPages.getOrNull(0)?.commits?.firstOrNull()?.sha
+            if (latestHead != page0.commits.first().sha) return result
+            currentExpectedCachedAt = latest.cachedAt
+            currentPages = latestPages
+            currentEtag = latest.etag
+        }
+    }
+
+    private fun GithubCache.toCommitCacheContext(): CommitCacheContext =
+        GithubCacheSnapshot(
+            content = content,
+            etag = etag,
+            cachedAt = cachedAt,
+        ).toCommitCacheContext()
+
+    private fun GithubCacheSnapshot.toCommitCacheContext(): CommitCacheContext =
+        CommitCacheContext(
+            snapshot = this,
+            pages = githubCommitCacheSupport.decode(content),
+        )
 
     private fun fetchRequestedPage(
         memberId: Long,
@@ -264,6 +328,16 @@ class GroupRepositoryCommitsService(
         val sameHistory: Boolean,
         val wasUnchanged: Boolean,
         val requestUrl: String,
+    )
+
+    private data class CommitCacheContext(
+        val snapshot: GithubCacheSnapshot,
+        val pages: List<CommitPage?>,
+    )
+
+    private data class FetchPage0Result(
+        val page0: Page0Result,
+        val context: CommitCacheContext?,
     )
 
     companion object {

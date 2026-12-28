@@ -1,6 +1,7 @@
 package com.sight.repository
 
 import com.sight.domain.github.GithubApiUsage
+import com.sight.domain.github.GithubCache
 import com.sight.domain.github.GithubFetchControl
 import com.sight.domain.github.GithubPublicApiUsage
 import jakarta.persistence.EntityManager
@@ -21,5 +22,9 @@ class GithubEntityRefreshRepository(
 
     fun refreshForUpdate(control: GithubFetchControl) {
         entityManager.refresh(control, LockModeType.PESSIMISTIC_WRITE)
+    }
+
+    fun refreshForUpdate(cache: GithubCache) {
+        entityManager.refresh(cache, LockModeType.PESSIMISTIC_WRITE)
     }
 }

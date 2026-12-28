@@ -105,10 +105,12 @@ class GroupRepositoryFileTreeService(
         val response = githubApiFetcher.get(memberId, requestUrl, cached?.etag)
         if (response.statusCode == 304) {
             if (cached == null) throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
-            githubCacheStore.confirmUnchanged(key)
-            return githubCommitCacheSupport.decode(cached.content).firstOrNull()?.commits?.firstOrNull()?.let {
-                BranchHead(it.sha, it.treeSha)
-            } ?: throw NotFoundException("브랜치를 찾을 수 없습니다.")
+            val result = githubCacheStore.confirmUnchanged(key, cached.cachedAt)
+            val content = if (result.stored) cached.content else result.latest?.content
+            return githubCommitCacheSupport.decode(content ?: throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다."))
+                .firstOrNull()?.commits?.firstOrNull()?.let {
+                    BranchHead(it.sha, it.treeSha)
+                } ?: throw NotFoundException("브랜치를 찾을 수 없습니다.")
         }
         if (response.statusCode == 404 || response.statusCode == 422) {
             throw NotFoundException("브랜치를 찾을 수 없습니다.")
@@ -137,6 +139,7 @@ class GroupRepositoryFileTreeService(
             requestUrl = requestUrl,
             content = githubCommitCacheSupport.serialize(pages),
             etag = response.etag,
+            expectedCachedAt = cached?.cachedAt,
         )
         val headTreeSha = page.commits.first().treeSha
         return BranchHead(headSha, headTreeSha)

@@ -40,6 +40,8 @@ class GroupRepositoryBranchesServiceTest {
 
     @BeforeEach
     fun setUp() {
+        given(githubCacheStore.confirmUnchanged(any(), anyOrNull()))
+            .willReturn(GithubCacheStoreResult.stored())
         service =
             GroupRepositoryBranchesService(
                 groupRepository = groupRepository,
@@ -88,7 +90,7 @@ class GroupRepositoryBranchesServiceTest {
         verify(githubApiFetcher, times(2)).get(eq(MEMBER_ID), urls.capture(), isNull())
         assertTrue(urls.firstValue.endsWith("/repos/sight/demo"))
         assertTrue(urls.secondValue.contains("/branches?per_page=100&page=1"))
-        verify(githubCacheStore, times(2)).store(any(), any(), any(), any(), anyOrNull())
+        verify(githubCacheStore, times(2)).store(any(), any(), any(), any(), anyOrNull(), anyOrNull())
     }
 
     @Test
@@ -104,7 +106,7 @@ class GroupRepositoryBranchesServiceTest {
         assertEquals(listOf("main", "dev"), result.branches.map { it.name })
         assertEquals(listOf(true, false), result.branches.map { it.isDefault })
         verify(githubApiFetcher, never()).get(any(), any(), any())
-        verify(githubCacheStore, never()).store(any(), any(), any(), any(), any())
+        verify(githubCacheStore, never()).store(any(), any(), any(), any(), any(), anyOrNull())
     }
 
     @Test
@@ -123,8 +125,8 @@ class GroupRepositoryBranchesServiceTest {
 
         assertEquals("main", result.branches.single().name)
         verify(githubApiFetcher).checkRefreshLimit("sight/demo")
-        verify(githubCacheStore).confirmUnchanged(repoInfoCacheId())
-        verify(githubCacheStore).confirmUnchanged(branchListCacheId())
+        verify(githubCacheStore).confirmUnchanged(eq(repoInfoCacheId()), anyOrNull())
+        verify(githubCacheStore).confirmUnchanged(eq(branchListCacheId()), anyOrNull())
     }
 
     @Test

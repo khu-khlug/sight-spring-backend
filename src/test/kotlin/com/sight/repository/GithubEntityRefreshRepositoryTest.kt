@@ -1,6 +1,8 @@
 package com.sight.repository
 
 import com.sight.domain.github.GithubApiUsage
+import com.sight.domain.github.GithubCache
+import com.sight.domain.github.GithubCacheType
 import com.sight.domain.github.GithubFetchControl
 import com.sight.domain.github.GithubPublicApiUsage
 import jakarta.persistence.EntityManager
@@ -39,6 +41,22 @@ class GithubEntityRefreshRepositoryTest {
         repository.refreshForUpdate(control)
 
         verify(entityManager).refresh(control, LockModeType.PESSIMISTIC_WRITE)
+    }
+
+    @Test
+    fun `캐시를 잠금과 함께 최신 상태로 다시 읽는다`() {
+        val cache =
+            GithubCache(
+                id = "commits:sight/demo:main",
+                type = GithubCacheType.COMMITS,
+                requestUrl = "https://api.github.com/repos/sight/demo/commits",
+                content = "[]",
+                cachedAt = NOW,
+            )
+
+        repository.refreshForUpdate(cache)
+
+        verify(entityManager).refresh(cache, LockModeType.PESSIMISTIC_WRITE)
     }
 
     companion object {

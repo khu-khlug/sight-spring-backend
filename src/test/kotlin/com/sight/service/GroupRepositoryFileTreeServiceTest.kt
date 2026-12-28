@@ -41,6 +41,8 @@ class GroupRepositoryFileTreeServiceTest {
 
     @BeforeEach
     fun setUp() {
+        given(githubCacheStore.confirmUnchanged(any(), anyOrNull()))
+            .willReturn(GithubCacheStoreResult.stored())
         service =
             GroupRepositoryFileTreeService(
                 groupRepository = groupRepository,
@@ -154,7 +156,7 @@ class GroupRepositoryFileTreeServiceTest {
         verify(githubApiFetcher, times(2)).get(eq(MEMBER_ID), urls.capture(), isNull())
         assertTrue(urls.firstValue.contains("sha=feature%2Ftree"), urls.firstValue)
         assertTrue(urls.secondValue.contains("/git/trees/root-tree?recursive=1"))
-        verify(githubCacheStore, times(2)).store(any(), any(), any(), any(), anyOrNull())
+        verify(githubCacheStore, times(2)).store(any(), any(), any(), any(), anyOrNull(), anyOrNull())
     }
 
     @Test

@@ -109,7 +109,11 @@ class GroupRepositoryBranchesService(
         val response = githubApiFetcher.get(memberId, requestUrl, cached?.etag)
         if (response.statusCode == 304) {
             if (cached == null) throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
-            githubCacheStore.confirmUnchanged(cacheId)
+            val result = githubCacheStore.confirmUnchanged(cacheId, cached.cachedAt)
+            if (!result.stored) {
+                val latest = result.latest ?: throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
+                return decodeString(latest.content)
+            }
             return decodeString(cached.content)
         }
         if (response.statusCode == 404 || response.statusCode == 422) {
@@ -125,6 +129,7 @@ class GroupRepositoryBranchesService(
             requestUrl = requestUrl,
             content = serialize(defaultBranch),
             etag = response.etag,
+            expectedCachedAt = cached?.cachedAt,
         )
         return defaultBranch
     }
@@ -143,7 +148,11 @@ class GroupRepositoryBranchesService(
         val response = githubApiFetcher.get(memberId, requestUrl, cached?.etag)
         if (response.statusCode == 304) {
             if (cached == null) throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
-            githubCacheStore.confirmUnchanged(cacheId)
+            val result = githubCacheStore.confirmUnchanged(cacheId, cached.cachedAt)
+            if (!result.stored) {
+                val latest = result.latest ?: throw BadGatewayException("GitHub 캐시를 확인할 수 없습니다.")
+                return decodeStringList(latest.content)
+            }
             return decodeStringList(cached.content)
         }
         if (response.statusCode == 404 || response.statusCode == 422) {
@@ -159,6 +168,7 @@ class GroupRepositoryBranchesService(
             requestUrl = requestUrl,
             content = serialize(names),
             etag = response.etag,
+            expectedCachedAt = cached?.cachedAt,
         )
         return names
     }

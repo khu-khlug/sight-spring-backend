@@ -53,4 +53,9 @@ class GithubApiUsageService(
             usage.releaseReservation()
         }
     }
+
+    @Transactional
+    fun resetPendingReservations() {
+        githubApiUsageRepository.resetPendingCount()
+    }
 }

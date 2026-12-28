@@ -4,6 +4,7 @@ import com.sight.domain.github.GithubApiUsage
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
@@ -15,4 +16,8 @@ interface GithubApiUsageRepository : JpaRepository<GithubApiUsage, Long> {
     fun findByMemberIdForUpdate(
         @Param("memberId") memberId: Long,
     ): GithubApiUsage?
+
+    @Modifying
+    @Query("UPDATE GithubApiUsage usage SET usage.pendingCount = 0")
+    fun resetPendingCount(): Int
 }

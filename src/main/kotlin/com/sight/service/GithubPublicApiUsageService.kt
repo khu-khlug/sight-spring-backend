@@ -41,4 +41,9 @@ class GithubPublicApiUsageService(
             usage.settle(consumed)
         }
     }
+
+    @Transactional
+    fun resetPendingReservations() {
+        githubPublicApiUsageRepository.resetPendingCount()
+    }
 }

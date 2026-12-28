@@ -91,25 +91,36 @@ class GithubApiFetcher(
             try {
                 githubApiUsageService.reserve(memberId)
             } catch (exception: RuntimeException) {
-                githubRequestScheduler.release(permitId)
-                throw exception
+                runIndependently(
+                    exception,
+                    { githubRequestScheduler.release(permitId) },
+                )
             }
             try {
                 githubPublicApiUsageService.reserve()
             } catch (exception: RuntimeException) {
-                githubApiUsageService.settle(memberId, consumed = false)
-                githubRequestScheduler.release(permitId)
-                throw exception
+                runIndependently(
+                    exception,
+                    { githubApiUsageService.settle(memberId, consumed = false) },
+                    { githubRequestScheduler.release(permitId) },
+                )
             }
             val response =
                 try {
                     githubApiClient.get(url, etag)
                 } catch (exception: RuntimeException) {
-                    githubApiUsageService.settle(memberId, consumed = false)
-                    githubPublicApiUsageService.settle(consumed = false, remaining = null, resetEpochSeconds = null)
-                    throw exception
-                } finally {
-                    githubRequestScheduler.release(permitId)
+                    runIndependently(
+                        exception,
+                        { githubRequestScheduler.release(permitId) },
+                        { githubApiUsageService.settle(memberId, consumed = false) },
+                        {
+                            githubPublicApiUsageService.settle(
+                                consumed = false,
+                                remaining = null,
+                                resetEpochSeconds = null,
+                            )
+                        },
+                    )
                 }
 
             val consumed =
@@ -119,14 +130,51 @@ class GithubApiFetcher(
                         response.statusCode == 403 &&
                             (response.retryAfterSeconds != null || response.rateLimitRemaining == 0L)
                     )
-            githubApiUsageService.settle(memberId, consumed)
-            githubPublicApiUsageService.settle(consumed, response.rateLimitRemaining, response.rateLimitResetEpochSeconds)
+            runIndependently(
+                { githubRequestScheduler.release(permitId) },
+                { githubApiUsageService.settle(memberId, consumed) },
+                {
+                    githubPublicApiUsageService.settle(
+                        consumed,
+                        response.rateLimitRemaining,
+                        response.rateLimitResetEpochSeconds,
+                    )
+                },
+            )
             if (!isRateLimited(response) || attempt == MAX_ATTEMPTS - 1) return response
 
             waitForRetry(response)
             attempt += 1
         }
         throw BadGatewayException("GitHub 저장소 조회에 실패했습니다.")
+    }
+
+    private fun runIndependently(vararg actions: () -> Unit) {
+        executeIndependently(actions)?.let { throw it }
+    }
+
+    private fun runIndependently(
+        primaryException: RuntimeException,
+        vararg actions: () -> Unit,
+    ): Nothing {
+        executeIndependently(actions)?.let(primaryException::addSuppressed)
+        throw primaryException
+    }
+
+    private fun executeIndependently(actions: Array<out () -> Unit>): RuntimeException? {
+        var failure: RuntimeException? = null
+        actions.forEach { action ->
+            try {
+                action()
+            } catch (exception: RuntimeException) {
+                if (failure == null) {
+                    failure = exception
+                } else {
+                    failure?.addSuppressed(exception)
+                }
+            }
+        }
+        return failure
     }
 
     private fun isRateLimited(response: GithubApiResponse): Boolean =

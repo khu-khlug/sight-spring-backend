@@ -26,4 +26,8 @@ interface GithubPublicApiUsageRepository : JpaRepository<GithubPublicApiUsage, L
     fun findByIdForUpdate(
         @Param("id") id: Long,
     ): GithubPublicApiUsage?
+
+    @Modifying
+    @Query("UPDATE GithubPublicApiUsage usage SET usage.pendingCount = 0")
+    fun resetPendingCount(): Int
 }

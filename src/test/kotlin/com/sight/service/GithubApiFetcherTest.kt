@@ -14,6 +14,7 @@ class GithubApiFetcherTest {
     private val githubPublicApiUsageService = mock<GithubPublicApiUsageService>()
     private val githubRefreshLimitService = mock<GithubRefreshLimitService>()
     private val githubRequestScheduler = mock<GithubRequestScheduler>()
+    private val userGithubIntegrationService = mock<UserGithubIntegrationService>()
     private val fetcher =
         GithubApiFetcher(
             githubApiClient = githubApiClient,
@@ -21,6 +22,7 @@ class GithubApiFetcherTest {
             githubPublicApiUsageService = githubPublicApiUsageService,
             githubRefreshLimitService = githubRefreshLimitService,
             githubRequestScheduler = githubRequestScheduler,
+            userGithubIntegrationService = userGithubIntegrationService,
         )
 
     @Test

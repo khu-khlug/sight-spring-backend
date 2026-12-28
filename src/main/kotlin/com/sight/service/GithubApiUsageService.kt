@@ -5,6 +5,7 @@ import com.sight.core.exception.NotFoundException
 import com.sight.core.exception.TooManyRequestsException
 import com.sight.domain.github.GithubApiUsage
 import com.sight.repository.GithubApiUsageRepository
+import com.sight.repository.GithubEntityRefreshRepository
 import com.sight.repository.MemberRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -13,6 +14,7 @@ import java.time.Instant
 @Service
 class GithubApiUsageService(
     private val githubApiUsageRepository: GithubApiUsageRepository,
+    private val githubEntityRefreshRepository: GithubEntityRefreshRepository,
     private val memberRepository: MemberRepository,
     private val integerIdService: IntegerIdService,
 ) {
@@ -31,6 +33,7 @@ class GithubApiUsageService(
             )
             return
         }
+        githubEntityRefreshRepository.refreshForUpdate(usage)
         try {
             usage.reserve(now)
         } catch (exception: IllegalArgumentException) {
@@ -47,6 +50,7 @@ class GithubApiUsageService(
         val usage =
             githubApiUsageRepository.findByMemberIdForUpdate(memberId)
                 ?: throw InternalServerErrorException("GitHub API 호출량 예약을 찾을 수 없습니다.")
+        githubEntityRefreshRepository.refreshForUpdate(usage)
         if (consumed) {
             usage.confirmUsage()
         } else {

@@ -2,6 +2,7 @@ package com.sight.service
 
 import com.sight.core.exception.BadGatewayException
 import com.sight.domain.github.GithubPublicApiUsage
+import com.sight.repository.GithubEntityRefreshRepository
 import com.sight.repository.GithubPublicApiUsageRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -10,6 +11,7 @@ import java.time.Instant
 @Service
 class GithubPublicApiUsageService(
     private val githubPublicApiUsageRepository: GithubPublicApiUsageRepository,
+    private val githubEntityRefreshRepository: GithubEntityRefreshRepository,
 ) {
     @Transactional
     fun reserve() {
@@ -18,6 +20,7 @@ class GithubPublicApiUsageService(
         val usage =
             githubPublicApiUsageRepository.findByIdForUpdate(GithubPublicApiUsage.SINGLETON_ID)
                 ?: throw BadGatewayException("GitHub 공용 호출량을 확인할 수 없습니다.")
+        githubEntityRefreshRepository.refreshForUpdate(usage)
         try {
             usage.reserve(now)
         } catch (exception: IllegalArgumentException) {
@@ -34,6 +37,7 @@ class GithubPublicApiUsageService(
         val usage =
             githubPublicApiUsageRepository.findByIdForUpdate(GithubPublicApiUsage.SINGLETON_ID)
                 ?: throw BadGatewayException("GitHub 공용 호출량을 확인할 수 없습니다.")
+        githubEntityRefreshRepository.refreshForUpdate(usage)
         if (remaining != null) {
             usage.applyObservedRemaining(remaining, resetEpochSeconds)
             usage.settle(consumed = false)

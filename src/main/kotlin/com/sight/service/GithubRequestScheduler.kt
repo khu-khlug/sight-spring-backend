@@ -3,6 +3,7 @@ package com.sight.service
 import com.sight.core.exception.BadGatewayException
 import com.sight.domain.github.GithubFetchControl
 import com.sight.domain.github.GithubFetchPermit
+import com.sight.repository.GithubEntityRefreshRepository
 import com.sight.repository.GithubFetchControlRepository
 import com.sight.repository.GithubFetchPermitRepository
 import org.springframework.stereotype.Service
@@ -38,6 +39,7 @@ class GithubRequestScheduler(
 class GithubRequestSchedulerState(
     private val githubFetchControlRepository: GithubFetchControlRepository,
     private val githubFetchPermitRepository: GithubFetchPermitRepository,
+    private val githubEntityRefreshRepository: GithubEntityRefreshRepository,
 ) {
     @Transactional
     fun tryAcquire(permitId: Long): Long {
@@ -46,6 +48,7 @@ class GithubRequestSchedulerState(
         val control =
             githubFetchControlRepository.findByIdForUpdate(GithubFetchControl.SINGLETON_ID)
                 ?: throw IllegalStateException("GitHub 요청 제한 상태를 찾을 수 없습니다.")
+        githubEntityRefreshRepository.refreshForUpdate(control)
         githubFetchPermitRepository.deleteExpired(now)
 
         if (githubFetchPermitRepository.countByExpiresAtAfter(now) >= MAX_CONCURRENT_REQUESTS) {

@@ -71,7 +71,7 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
-// 파일 청소 등록부는 메인 소스의 판단 함수로만 만든다. 테스트 소스에서 생성하면 같은 이름의 빈 등록부가 메인 등록부를 가린다.
+// GeneratedFileCleanupRegistry는 메인 소스의 판단 함수로만 생성한다. 테스트 소스에서도 생성하면 판단 함수가 하나도 없는 같은 이름의 클래스가 메인 소스의 클래스를 가린다.
 tasks.matching { it.name == "kspTestKotlin" }.configureEach {
     enabled = false
 }

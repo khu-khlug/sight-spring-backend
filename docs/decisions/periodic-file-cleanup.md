@@ -12,7 +12,7 @@ KSP는 Kotlin 소스를 빌드할 때 어노테이션을 읽는 도구다. 청�
 
 메인 소스의 어노테이션을 읽으려면 KSP가 실행되기 전에 처리기를 컴파일해 로드할 수 있어야 한다. 처리기를 같은 메인 소스에 두면 메인 소스 처리에 필요한 코드가 그 처리 과정이 끝나야 컴파일되는 순환이 생긴다.
 
-`build-tools/`는 빌드할 때 실행하는 도구를 두는 디렉터리다. 주기적 파일 청소의 등록 코드를 생성하는 Gradle 하위 프로젝트는 `build-tools/periodic-file-cleanup/`에 둔다. Gradle은 이 모듈을 먼저 빌드하고, 메인 프로젝트의 `ksp(project(":build-tools:periodic-file-cleanup"))`를 통해 처리기를 로드한다. 애플리케이션에는 생성된 등록부가 포함된다.
+`build-tools/`는 빌드할 때 실행하는 도구를 두는 디렉터리다. 주기적 파일 청소의 등록 코드를 생성하는 Gradle 하위 프로젝트는 `build-tools/periodic-file-cleanup/`에 둔다. Gradle은 이 모듈을 먼저 빌드하고, 메인 프로젝트의 `ksp(project(":build-tools:periodic-file-cleanup"))`를 통해 처리기를 로드한다. 애플리케이션에는 생성된 `GeneratedFileCleanupRegistry`가 포함된다.
 
 ## 적용 범위와 재사용 기준
 

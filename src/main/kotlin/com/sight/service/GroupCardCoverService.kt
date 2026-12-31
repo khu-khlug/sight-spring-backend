@@ -30,7 +30,7 @@ class GroupCardCoverService(
     private val groupFiles: GroupFileRepository,
     private val storage: StorageService,
     private val sizePolicy: FileUploadSizePolicyService,
-    private val uploadChecks: GroupRecordUploadService,
+    private val uploadChecks: FileUploadCheckService,
     private val fileReferences: FileReferenceService,
     private val fileUploads: FileUploadService,
     private val logs: GroupLogService,
@@ -38,6 +38,14 @@ class GroupCardCoverService(
     transactionManager: PlatformTransactionManager,
 ) {
     private val writeTransaction = TransactionTemplate(transactionManager)
+
+    // 삭제 표시된 카드는 복구할 수 있으므로 카드 행이 남아 있으면 커버를 유지한다.
+    @PeriodicFileCleanup(FileReferenceType.GROUP_CARD_COVER)
+    @Transactional(readOnly = true)
+    fun isCoverFileCleanupTarget(context: FileCleanupContext): Boolean {
+        val cardId = context.reference.referrerId.toLongOrNull() ?: return false
+        return !cards.existsById(cardId)
+    }
 
     // 발급만으로 카드 커버는 바뀌지 않으며 그룹 상태·최근 활동 일시·로그도 건드리지 않는다. 중단 그룹에서도 발급한다.
     @Transactional
@@ -83,7 +91,7 @@ class GroupCardCoverService(
         uploads.saveAndFlush(upload)
         groupFiles.save(GroupFile(integerIds.nextId(), groupId, fileId))
         // 제출 전에 객체가 올라와 있어도 완료 표시는 제출할 때 남기므로, 확인 예약은 객체가 없을 때만 정리한다.
-        uploadChecks.scheduleUploadCheck(fileId, upload.uploadCheckAt, markUploadedIfExists = false)
+        uploadChecks.scheduleUploadCheck(fileId, upload.uploadCheckAt)
         return UploadLinkResult(url = uploadUrl, fileKey = fileKey, fileUploadId = fileId)
     }
 

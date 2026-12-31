@@ -45,7 +45,7 @@ class GroupCardCoverServiceTest {
     private val groupFiles = mock<GroupFileRepository>()
     private val storage = mock<StorageService>()
     private val sizePolicy = mock<FileUploadSizePolicyService>()
-    private val uploadChecks = mock<GroupRecordUploadService>()
+    private val uploadChecks = mock<FileUploadCheckService>()
     private val fileReferences = mock<FileReferenceService>()
     private val fileUploads = mock<FileUploadService>()
     private val logs = mock<GroupLogService>()
@@ -87,6 +87,16 @@ class GroupCardCoverServiceTest {
     }
 
     @Test
+    fun `카드 행이 없을 때만 커버 참조를 정리 대상으로 판단한다`() {
+        val reference = FileReference("ref", upload.id, FileReferenceType.GROUP_CARD_COVER, CARD_ID.toString())
+        val input = FileCleanupContext(upload, reference, null)
+        given(cards.existsById(CARD_ID)).willReturn(true, false)
+
+        assertFalse(service.isCoverFileCleanupTarget(input))
+        assertTrue(service.isCoverFileCleanupTarget(input))
+    }
+
+    @Test
     fun `업로드 링크를 발급하면 발급 경로와 파일 정보를 담은 기록을 만들고 커버와 그룹 상태는 바꾸지 않는다`() {
         val result = service.createCardCoverUploadLink(GROUP_ID, CARD_ID, MEMBER_ID, " cover.png ", "IMAGE/PNG", 1024L)
 
@@ -104,7 +114,7 @@ class GroupCardCoverServiceTest {
         assertEquals(GROUP_ID, groupFile.firstValue.groupId)
         assertEquals(result.fileUploadId, groupFile.firstValue.fileUploadId)
         verify(sizePolicy).validateSize(1024L, FileReferenceType.GROUP_CARD_COVER)
-        verify(uploadChecks).scheduleUploadCheck(eq(result.fileUploadId), any(), eq(false))
+        verify(uploadChecks).scheduleUploadCheck(eq(result.fileUploadId), any())
         verifyNoInteractions(logs, fileReferences)
         assertEquals(NOW, card.updatedAt)
         verify(groups, never()).findLockedById(any())

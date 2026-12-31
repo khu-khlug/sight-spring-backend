@@ -383,7 +383,7 @@ class GroupMemberServiceTest {
         verify(pointService).givePoint(
             targetUserId = eq(2L),
             point = eq(ExpointRule.그룹참여.point),
-            message = eq("<u>테스트 그룹</u> 그룹에 참여했습니다 :)"),
+            message = eq("<u>테스트 그룹</u> 그룹에 참여했습니다."),
         )
         verify(groupRepository).addMemberCountById(100L, 1)
     }
@@ -607,7 +607,7 @@ class GroupMemberServiceTest {
             targetId = eq("777"),
             targetLogTypes = eq(setOf(GroupLogType.GROUP_MEMBER_JOINED)),
             revertLog = eq(GroupLogData.GroupMemberKicked(targetUserId = 5L, targetUserName = "이름5", targetUserCollege = "공과대학")),
-            message = eq("<u>테스트 그룹</u> 그룹에서 내보내졌습니다 :("),
+            message = eq("<u>테스트 그룹</u> 그룹에서 내보내졌습니다."),
             fallbackRule = eq(ExpointRule.그룹탈퇴),
             fallbackMemberIds = eq(listOf(5L)),
         )
@@ -615,7 +615,7 @@ class GroupMemberServiceTest {
             userId = eq(5L),
             category = eq(NotificationCategory.GROUP),
             title = eq(""),
-            content = eq("<a href=\"/group/100\"><u>테스트 그룹</u></a> 그룹에서 내보내졌습니다 :("),
+            content = eq("<a href=\"/group/100\"><u>테스트 그룹</u></a> 그룹에서 내보내졌습니다."),
             url = anyOrNull(),
         )
         verify(groupRepository).addMemberCountById(100L, -1)

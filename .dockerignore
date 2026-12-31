@@ -1,4 +1,10 @@
 build/
 .gradle/
 .git/
+# 토큰과 비밀값이 담긴 환경 파일을 빌드 컨텍스트에서 제외해 COPY . .로 이미지에 복사되는 것을 방지한다.
+# Docker Compose는 컨테이너를 실행할 때 env_file로 .env를 읽는다.
+.env
+.env.*
+# 빈 예시값으로 환경변수 목록을 제공하는 템플릿은 빌드 컨텍스트에 포함한다.
+!.env.example
 tools/task-lint/bin/

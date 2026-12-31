@@ -48,6 +48,10 @@ class MemberPreference(
         return !at.isBefore(disabledAt.plus(GITHUB_USAGE_REENABLE_WAITING_PERIOD))
     }
 
+    fun clearUnlinkedGithubUsage() {
+        usePersonalGithubUsage = false
+    }
+
     // 개인 GitHub API 사용량 사용 여부를 바꾼다. 같은 값이면 false를 반환한다.
     fun changeGithubUsage(
         usePersonalGithubUsage: Boolean,

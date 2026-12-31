@@ -7,6 +7,7 @@ plugins {
     kotlin("plugin.spring") version "1.9.25"
     kotlin("plugin.jpa") version "1.9.25"
     kotlin("kapt") version "1.9.25"
+    id("com.google.devtools.ksp") version "1.9.25-1.0.20"
     id("org.jlleitschuh.gradle.ktlint") version "12.1.1"
 }
 
@@ -19,6 +20,7 @@ repositories {
 }
 
 dependencies {
+    ksp(project(":build-tools:periodic-file-cleanup"))
     compileOnly("org.projectlombok:lombok:1.18.42")
     annotationProcessor("org.projectlombok:lombok:1.18.42")
 
@@ -33,11 +35,14 @@ dependencies {
     implementation("com.querydsl:querydsl-jpa:5.1.0:jakarta")
     kapt("com.querydsl:querydsl-apt:5.1.0:jakarta")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+    implementation("org.jsoup:jsoup:1.18.1")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-jdk8")
     implementation("net.dv8tion:JDA:5.0.0")
     implementation("com.github.f4b6a3:ulid-creator:5.2.3")
+    implementation("com.github.f4b6a3:tsid-creator:5.2.6")
+    implementation("software.amazon.awssdk:s3:2.31.78")
 
     developmentOnly("org.springframework.boot:spring-boot-devtools")
 
@@ -65,6 +70,11 @@ tasks.withType<KotlinCompile> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+// GeneratedFileCleanupRegistry는 메인 소스의 판단 함수로만 생성한다. 테스트 소스에서도 생성하면 판단 함수가 하나도 없는 같은 이름의 클래스가 메인 소스의 클래스를 가린다.
+tasks.matching { it.name == "kspTestKotlin" }.configureEach {
+    enabled = false
 }
 
 ktlint {

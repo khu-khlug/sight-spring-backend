@@ -30,6 +30,7 @@ class GroupRecordUploadService(
         }
 
     fun scheduleUploadCheck(
+        groupId: Long,
         fileId: String,
         at: Instant,
     ) {
@@ -40,7 +41,7 @@ class GroupRecordUploadService(
         }
         // 예약 등록 실패는 발급을 롤백하고, 발급 롤백 시에는 메모리의 예약도 취소한다.
         val task =
-            checkNotNull(scheduler.schedule({ checkUpload(fileId) }, at)) {
+            checkNotNull(scheduler.schedule({ checkUpload(groupId, fileId) }, at)) {
                 "기록 첨부 업로드 확인을 예약할 수 없습니다."
             }
         TransactionSynchronizationManager.registerSynchronization(
@@ -52,11 +53,20 @@ class GroupRecordUploadService(
         )
     }
 
-    private fun checkUpload(fileId: String) {
+    private fun checkUpload(
+        groupId: Long,
+        fileId: String,
+    ) {
         try {
             transaction.executeWithoutResult {
                 val fileUpload = fileUploadRepository.findForUpdateById(fileId) ?: return@executeWithoutResult
                 if (fileUpload.isDeleted || fileUpload.isUploaded || fileUpload.uploadCheckAt.isAfter(Instant.now())) {
+                    return@executeWithoutResult
+                }
+                // 기록 첨부 발급 경로로 발급된 업로드만 완료 표시하거나 정리한다.
+                // 다른 용도의 업로드는 기록 첨부 연결이 없어 정리 분기에서 파일 자체가 삭제되므로 정리도 하지 않는다.
+                if (fileUpload.apiPath != GroupFilePaths.recordAttachmentApiPath(groupId)) {
+                    logger.error("기록 첨부 발급 경로가 아닌 업로드의 확인 예약: groupId={}, fileId={}", groupId, fileId)
                     return@executeWithoutResult
                 }
                 val exists =

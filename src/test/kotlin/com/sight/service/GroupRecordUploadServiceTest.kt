@@ -71,7 +71,7 @@ class GroupRecordUploadServiceTest {
     fun `업로드 주소 발급 트랜잭션이 커밋되면 저장된 확인 예정 시각의 예약을 취소하지 않는다`() {
         val fileUpload = fileUpload()
 
-        service.scheduleUploadCheck(fileUpload.id, fileUpload.uploadCheckAt)
+        service.scheduleUploadCheck(GROUP_ID, fileUpload.id, fileUpload.uploadCheckAt)
         TransactionSynchronizationManager.getSynchronizations().forEach {
             it.afterCompletion(TransactionSynchronization.STATUS_COMMITTED)
         }
@@ -82,7 +82,7 @@ class GroupRecordUploadServiceTest {
 
     @Test
     fun `업로드 주소 발급 트랜잭션이 롤백되면 업로드 확인 예약을 취소한다`() {
-        service.scheduleUploadCheck("file", Instant.now().plusSeconds(660))
+        service.scheduleUploadCheck(GROUP_ID, "file", Instant.now().plusSeconds(660))
         TransactionSynchronizationManager.getSynchronizations().forEach {
             it.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK)
         }
@@ -95,7 +95,7 @@ class GroupRecordUploadServiceTest {
     fun `스케줄러가 업로드 확인 예약을 거부하면 예외를 호출자에게 전달한다`() {
         given(scheduler.schedule(any<Runnable>(), any<Instant>())).willThrow(RejectedExecutionException())
 
-        assertThrows<RejectedExecutionException> { service.scheduleUploadCheck("file", Instant.now()) }
+        assertThrows<RejectedExecutionException> { service.scheduleUploadCheck(GROUP_ID, "file", Instant.now()) }
 
         assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty())
         verifyNoInteractions(fileUploadRepository, recordFileRepository, storage, fileReferenceService, deletions)
@@ -105,7 +105,7 @@ class GroupRecordUploadServiceTest {
     fun `활성 트랜잭션이 없으면 업로드 확인을 예약할 수 없다`() {
         TransactionSynchronizationManager.setActualTransactionActive(false)
 
-        assertThrows<IllegalStateException> { service.scheduleUploadCheck("file", Instant.now()) }
+        assertThrows<IllegalStateException> { service.scheduleUploadCheck(GROUP_ID, "file", Instant.now()) }
 
         verifyNoInteractions(scheduler)
     }
@@ -170,6 +170,27 @@ class GroupRecordUploadServiceTest {
     }
 
     @Test
+    fun `카드 커버 발급 경로로 발급된 업로드는 R2에 있어도 업로드 완료로 표시하지 않는다`() {
+        val fileUpload = fileUpload(apiPath = GroupFilePaths.cardCoverUploadApiPath(GROUP_ID, 5L))
+        given(storage.isFileExists(fileUpload.fileKey)).willReturn(true)
+
+        runCheck(fileUpload)
+
+        assertFalse(fileUpload.isUploaded)
+        verifyNoInteractions(storage, recordFileRepository, fileReferenceService, deletions)
+    }
+
+    @Test
+    fun `다른 그룹의 기록 첨부 발급 경로로 발급된 업로드는 R2에 없어도 파일 삭제를 요청하지 않는다`() {
+        val fileUpload = fileUpload(apiPath = GroupFilePaths.recordAttachmentApiPath(GROUP_ID + 1))
+        given(storage.isFileExists(fileUpload.fileKey)).willReturn(false)
+
+        runCheck(fileUpload)
+
+        verifyNoInteractions(storage, recordFileRepository, fileReferenceService, deletions)
+    }
+
+    @Test
     fun `업로드가 완료되었거나 삭제 표시가 있거나 확인 예정 시각이 지나지 않은 파일은 R2에서 조회하지 않는다`() {
         val files =
             listOf(
@@ -185,7 +206,7 @@ class GroupRecordUploadServiceTest {
 
     @Test
     fun `예약 실행 시 업로드 기록이 없으면 파일과 참조를 처리하지 않는다`() {
-        service.scheduleUploadCheck("missing", Instant.EPOCH)
+        service.scheduleUploadCheck(GROUP_ID, "missing", Instant.EPOCH)
 
         task.run()
 
@@ -194,12 +215,14 @@ class GroupRecordUploadServiceTest {
 
     private fun runCheck(fileUpload: FileUpload) {
         given(fileUploadRepository.findForUpdateById(fileUpload.id)).willReturn(fileUpload)
-        service.scheduleUploadCheck(fileUpload.id, fileUpload.uploadCheckAt)
+        service.scheduleUploadCheck(GROUP_ID, fileUpload.id, fileUpload.uploadCheckAt)
         task.run()
     }
 
-    private fun fileUpload(createdAt: Instant = Instant.EPOCH) =
-        FileUpload("file", "key", 2L, GroupFilePaths.recordAttachmentApiPath(1L), "file.txt", 1L, "text/plain", createdAt)
+    private fun fileUpload(
+        createdAt: Instant = Instant.EPOCH,
+        apiPath: String = GroupFilePaths.recordAttachmentApiPath(GROUP_ID),
+    ) = FileUpload("file", "key", 2L, apiPath, "file.txt", 1L, "text/plain", createdAt)
 
     private fun view(
         fileUpload: FileUpload,
@@ -208,5 +231,9 @@ class GroupRecordUploadServiceTest {
     ): GroupRecordFileView {
         val fileReference = FileReference("ref-$referrerId", fileUpload.id, type, referrerId.toString())
         return GroupRecordFileView(GroupRecordFile(referrerId, fileReference.id, "block-$referrerId"), fileReference, fileUpload)
+    }
+
+    companion object {
+        private const val GROUP_ID = 1L
     }
 }

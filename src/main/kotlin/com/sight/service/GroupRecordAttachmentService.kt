@@ -213,7 +213,7 @@ class GroupRecordAttachmentService(
                 Instant.now(),
             )
         fileUploadRepository.saveAndFlush(fileUpload)
-        uploadChecks.scheduleUploadCheck(fileUpload.id, fileUpload.uploadCheckAt)
+        uploadChecks.scheduleUploadCheck(groupId, fileUpload.id, fileUpload.uploadCheckAt)
         groupFiles.save(GroupFile(integerIds.nextId(), groupId, fileId))
         result += RecordFileUploadResult(input.id, fileId, GroupFilePaths.fileUrl(groupId, fileId), uploadUrl)
         return fileId

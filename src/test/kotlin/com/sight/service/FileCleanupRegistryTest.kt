@@ -14,14 +14,16 @@ import java.util.function.Supplier
 class FileCleanupRegistryTest {
     private val attachments = mock<GroupRecordAttachmentService>()
     private val reports = mock<GroupActivityReportService>()
+    private val covers = mock<GroupCardCoverService>()
     private val runner =
         ApplicationContextRunner()
             .withUserConfiguration(GeneratedFileCleanupRegistry::class.java)
             .withBean(GroupRecordAttachmentService::class.java, Supplier { attachments })
             .withBean(GroupActivityReportService::class.java, Supplier { reports })
+            .withBean(GroupCardCoverService::class.java, Supplier { covers })
 
     @Test
-    fun `생성한 빈은 기록과 임시저장과 활동보고의 판단 함수를 빠짐없이 연결한다`() {
+    fun `생성한 빈은 기록과 임시저장과 활동보고와 카드 커버의 판단 함수를 빠짐없이 연결한다`() {
         runner.run { context ->
             assertThat(context).hasNotFailed()
             assertThat(context).hasSingleBean(FileCleanupRegistry::class.java)
@@ -30,6 +32,7 @@ class FileCleanupRegistryTest {
                 FileReferenceType.GROUP_RECORD_ATTACHMENT,
                 FileReferenceType.GROUP_RECORD_DRAFT_ATTACHMENT,
                 FileReferenceType.GROUP_ACTIVITY_REPORT,
+                FileReferenceType.GROUP_CARD_COVER,
             )
             bindings.forEach { binding ->
                 val reference = FileReference("ref", "file-1", binding.referenceType, "3")
@@ -38,6 +41,11 @@ class FileCleanupRegistryTest {
                     given(reports.isReportFileCleanupTarget(input)).willReturn(true)
                     assertThat(binding.isCleanupTarget(input)).isTrue()
                     verify(reports).isReportFileCleanupTarget(input)
+                    assertThat(binding.releaseDetails).isNull()
+                } else if (binding.referenceType == FileReferenceType.GROUP_CARD_COVER) {
+                    given(covers.isCoverFileCleanupTarget(input)).willReturn(true)
+                    assertThat(binding.isCleanupTarget(input)).isTrue()
+                    verify(covers).isCoverFileCleanupTarget(input)
                     assertThat(binding.releaseDetails).isNull()
                 } else {
                     given(attachments.isAttachmentCleanupTarget(input)).willReturn(true)

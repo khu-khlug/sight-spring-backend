@@ -95,7 +95,7 @@ class GroupRecordAttachmentServiceTest {
         assertEquals(size, fileUpload.size)
         assertEquals("/groups/1/records/files", fileUpload.apiPath)
         verify(storage).generateUploadUrl(fileUpload.fileKey, size)
-        verify(uploadChecks).scheduleUploadCheck(fileUpload.id, fileUpload.uploadCheckAt)
+        verify(uploadChecks).scheduleUploadCheck(1L, fileUpload.id, fileUpload.uploadCheckAt)
         verify(fileReferenceService).createFileReference(fileUpload.id, RECORD, "3")
         val recordFile = argumentCaptor<GroupRecordFile>()
         verify(recordFileRepository).save(recordFile.capture())

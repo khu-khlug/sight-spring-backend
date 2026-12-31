@@ -103,6 +103,7 @@ class FileUploadMaintenanceServiceTest {
     @Test
     fun `확인 중 완료 알림이 들어오면 최신 업로드 상태로 판단한다`() {
         given(references.existsByFileUploadId(file.id)).willReturn(true)
+        given(predicate.invoke(any())).willReturn(false)
         given(storage.isFileExists(file.fileKey)).willAnswer {
             file.markUploaded()
             false

@@ -35,7 +35,7 @@ KSP가 빌드 시 어노테이션을 읽고 `GeneratedFileCleanupRegistry`를 �
 
 - `FILE_UPLOAD_MAINTENANCE_ENABLED`의 기본값은 false이며 월간 청소만 제어한다. 일회성 확인과 요청에 따른 파일 삭제는 이 설정과 관계없이 동작한다.
 - 실행 시각은 매월 1일 03:00 KST다. MySQL 연결 단위 잠금으로 여러 서버의 중복 실행을 막는다.
-- 업로드 기록의 `upload_check_at`과 `(upload_check_at, id)` 인덱스를 사용한다. 1분 간격의 예약 복구나 시작 시 일회성 예약 재등록은 하지 않는다.
+- 업로드 기록의 `upload_check_at`을 사용한다. 1분 간격의 예약 복구나 시작 시 일회성 예약 재등록은 하지 않는다.
 - DB 마이그레이션 SQL과 기존 데이터 전환 절차는 별도 범위다.
 
 ## 처리 흐름

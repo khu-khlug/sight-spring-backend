@@ -71,6 +71,11 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
+// 파일 청소 등록부는 메인 소스의 판단 함수로만 만든다. 테스트 소스에서 생성하면 같은 이름의 빈 등록부가 메인 등록부를 가린다.
+tasks.matching { it.name == "kspTestKotlin" }.configureEach {
+    enabled = false
+}
+
 ktlint {
     version.set("1.0.1")
     outputToConsole.set(true)

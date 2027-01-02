@@ -180,6 +180,39 @@ class GroupService(
         groupBookmarkRepository.deleteByMemberIdAndGroupId(requesterId, groupId)
     }
 
+    // 운영진이 진행 중인 그룹을 중단한다. 중단은 활동이 아니므로 최근 활동 일시를 갱신하지 않는다.
+    @Transactional
+    fun stopGroup(
+        groupId: Long,
+        requesterId: Long,
+    ) {
+        val group = groupRepository.findLockedById(groupId) ?: throw NotFoundException("그룹을 찾을 수 없습니다.")
+
+        // 진행 중이 아니면(이미 중단·종료) 도메인이 상태를 바꾸기 전에 IllegalArgumentException을 던진다.
+        try {
+            group.stop()
+        } catch (e: IllegalArgumentException) {
+            throw BadRequestException(e.message ?: "진행 중인 그룹만 중단할 수 있습니다.")
+        }
+
+        groupLogService.createLog(
+            groupId = groupId,
+            actorMemberId = requesterId,
+            data = GroupLogData.GroupStopped,
+        )
+
+        val notificationContent =
+            "<a href=\"/group/$groupId\"><u>${HtmlUtils.htmlEscape(group.title)}</u></a> 그룹이 중단되었습니다."
+        groupMemberRepository.findByGroupId(groupId).map { it.memberId }.distinct().forEach { memberId ->
+            notificationService.createNotification(
+                userId = memberId,
+                category = NotificationCategory.GROUP,
+                title = "",
+                content = notificationContent,
+            )
+        }
+    }
+
     @Transactional
     fun publishPortfolio(groupId: Long): Boolean {
         val group = groupRepository.findById(groupId).orElseThrow { NotFoundException("그룹을 찾을 수 없습니다.") }

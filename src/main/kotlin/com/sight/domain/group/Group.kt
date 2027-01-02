@@ -7,10 +7,13 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import org.hibernate.annotations.DynamicUpdate
 import java.time.Instant
 
 // JPQL 엔티티 이름 Group은 예약어 GROUP과 겹치므로 KhlugGroup을 쓴다.
 @Entity(name = "KhlugGroup")
+// 정보 변경처럼 일부 값만 바꾸는 저장이 동시에 갱신된 그룹원 수·최근 활동 일시 등 다른 컬럼을 덮어쓰지 않도록 바뀐 컬럼만 갱신한다.
+@DynamicUpdate
 // TODO: 그룹 목록 조회 API를 변경할 때 필터·정렬에 필요한 인덱스를 추가한다.
 @Table(name = "khlug_group")
 class Group(
@@ -167,6 +170,7 @@ class Group(
         require(status == GroupStatus.PROGRESS) { "진행 중인 그룹만 정보를 변경할 수 있습니다." }
         validateInfo(title, description, category, interests, visibility)
         val newTitle = title.trim()
+        val newInterestNames = toInterestNames(interests)
         val newTechStack = normalizeTechStack(techStack)
         val newRepositoryUrls = normalizeRepositoryUrls(repositoryUrls)
 
@@ -183,7 +187,7 @@ class Group(
         this.title = newTitle
         this.description = description
         this.category = category
-        this.interestNames = toInterestNames(interests)
+        this.interestNames = newInterestNames
         this.techStack = newTechStack
         this.repositoryUrls = newRepositoryUrls
         this.allowJoin = allowJoin
@@ -293,7 +297,11 @@ class Group(
 
         private const val INTEREST_SEPARATOR: String = ","
 
-        private fun toInterestNames(interests: List<GroupInterest>?): String? = interests?.joinToString(INTEREST_SEPARATOR) { it.name }
+        // 외부 입력으로 만든 목록에는 타입과 달리 null 항목이 섞일 수 있으므로, null 항목이 있으면 저장하지 않고 거부한다.
+        private fun toInterestNames(interests: List<GroupInterest?>?): String? =
+            interests?.joinToString(INTEREST_SEPARATOR) { interest ->
+                requireNotNull(interest) { "관심 분야에 빈 값이 있습니다." }.name
+            }
 
         // 저장된 값에 허용하지 않는 이름이 있으면 데이터 오류이므로 예외를 던진다.
         private fun fromInterestNames(interestNames: String?): List<GroupInterest>? {

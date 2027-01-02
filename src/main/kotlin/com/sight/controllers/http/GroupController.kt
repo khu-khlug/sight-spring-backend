@@ -259,6 +259,17 @@ class GroupController(
         groupService.cancelPortfolio(groupId)
     }
 
+    @Auth([UserRole.USER, UserRole.MANAGER])
+    @GroupAuth([GroupPermission.LEADER], groupId = "groupId", allowManager = true)
+    @PutMapping("/groups/{groupId}/status/progress")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun resumeGroupProgress(
+        @PathVariable groupId: Long,
+        requester: Requester,
+    ) {
+        groupService.resumeGroupProgress(groupId = groupId, requesterId = requester.userId)
+    }
+
     @Auth([UserRole.MANAGER])
     @PostMapping("/groups")
     @ResponseStatus(HttpStatus.CREATED)

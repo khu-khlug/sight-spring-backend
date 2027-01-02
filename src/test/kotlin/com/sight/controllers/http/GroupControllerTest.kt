@@ -23,6 +23,8 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.given
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
@@ -36,6 +38,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
@@ -129,6 +132,24 @@ class GroupControllerTest {
         authenticate(LEADER_ID, UserRole.USER)
         mockMvc.perform(post("/groups/$GROUP_ID/portfolio")).andExpect(status().isOk)
         mockMvc.perform(delete("/groups/$GROUP_ID/portfolio")).andExpect(status().isNoContent)
+    }
+
+    @Test
+    fun `그룹 재진행은 그룹장이나 운영진만 할 수 있다`() {
+        givenGroup(GroupVisibility.MEMBER_ONLY)
+
+        authenticate(MEMBER_ID, UserRole.USER)
+        mockMvc.perform(put("/groups/$GROUP_ID/status/progress")).andExpect(status().isForbidden)
+        verify(groupService, never()).resumeGroupProgress(GROUP_ID, MEMBER_ID)
+
+        authenticate(LEADER_ID, UserRole.USER)
+        mockMvc.perform(put("/groups/$GROUP_ID/status/progress")).andExpect(status().isNoContent)
+        verify(groupService).resumeGroupProgress(GROUP_ID, LEADER_ID)
+
+        // 운영진은 그룹원이 아니어도 재진행할 수 있다.
+        authenticate(MANAGER_ID, UserRole.MANAGER)
+        mockMvc.perform(put("/groups/$GROUP_ID/status/progress")).andExpect(status().isNoContent)
+        verify(groupService).resumeGroupProgress(GROUP_ID, MANAGER_ID)
     }
 
     @Test
